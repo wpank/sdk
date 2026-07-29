@@ -153,7 +153,7 @@ testing multiple seeds.
 
 To simulate network operations, use the commonware simulated network:
 ```rust
-let (network, mut oracle) = Network::new(
+let (network, oracle) = Network::new(
     context.child("network"),
     Config {
         max_size: 1024 * 1024,
@@ -163,13 +163,15 @@ let (network, mut oracle) = Network::new(
 );
 network.start();
 
-// Register multiple channels per peer for different message types
-let (vote_sender, vote_receiver) = oracle.register(pk, 0).await.unwrap();
-let (certificate_sender, certificate_receiver) = oracle.register(pk, 1).await.unwrap();
-let (resolver_sender, resolver_receiver) = oracle.register(pk, 2).await.unwrap();
+// Register multiple channels per peer for different message types.
+let quota = Quota::per_second(NZU32!(u32::MAX));
+let peer = oracle.control(pk.clone());
+let (vote_sender, vote_receiver) = peer.register(0, quota).await.unwrap();
+let (certificate_sender, certificate_receiver) = peer.register(1, quota).await.unwrap();
+let (resolver_sender, resolver_receiver) = peer.register(2, quota).await.unwrap();
 
 // Configure network links with realistic conditions
-oracle.add_link(pk1, pk2, Link {
+oracle.add_link(pk1.clone(), pk2.clone(), Link {
     latency: Duration::from_millis(10),
     jitter: Duration::from_millis(3),
     success_rate: 0.95, // 95% success
@@ -179,12 +181,9 @@ oracle.add_link(pk1, pk2, Link {
 #### Dynamic Network Conditions
 
 ```rust
-// Test network partitions
-fn separated(n: usize, a: usize, b: usize) -> bool {
-    let m = n / 2;
-    (a < m && b >= m) || (a >= m && b < m)
-}
-link_validators(&mut oracle, &validators, Action::Unlink, Some(separated)).await;
+// Test a network partition by removing the links in both directions.
+oracle.remove_link(pk1.clone(), pk2.clone()).await.unwrap();
+oracle.remove_link(pk2.clone(), pk1.clone()).await.unwrap();
 
 // Update links dynamically
 let degraded_link = Link {
@@ -192,7 +191,8 @@ let degraded_link = Link {
     jitter: Duration::from_millis(0),
     success_rate: 1.0,
 };
-oracle.update_link(pk1, pk2, degraded_link).await.unwrap();
+oracle.add_link(pk1.clone(), pk2.clone(), degraded_link.clone()).await.unwrap();
+oracle.add_link(pk2.clone(), pk1.clone(), degraded_link).await.unwrap();
 
 // Test with lossy networks
 let lossy_link = Link {
@@ -200,6 +200,8 @@ let lossy_link = Link {
     jitter: Duration::from_millis(150),
     success_rate: 0.5, // 50% packet loss
 };
+oracle.add_link(pk1.clone(), pk2.clone(), lossy_link.clone()).await.unwrap();
+oracle.add_link(pk2, pk1, lossy_link).await.unwrap();
 ```
 
 ### Byzantine Testing Patterns
