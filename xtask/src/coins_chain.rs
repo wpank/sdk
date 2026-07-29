@@ -11,27 +11,49 @@ const DEFAULT_BASE_METRICS_PORT: u16 = 9_090;
 
 #[derive(Debug, Args)]
 pub struct Generate {
-    #[arg(long, default_value_t = 4)]
+    #[arg(long, default_value_t = 4, help = "Number of validators to generate")]
     pub validators: u32,
-    #[arg(long, default_value = "testnet")]
+    #[arg(
+        long,
+        default_value = "testnet",
+        help = "Output directory for the generated manifest"
+    )]
     pub out: PathBuf,
-    #[arg(long, default_value_t = 30_000)]
+    #[arg(
+        long,
+        default_value_t = 30_000,
+        help = "Base P2P port; validator i uses base port plus i"
+    )]
     pub base_port: u16,
-    #[arg(long, default_value_t = 8_545)]
+    #[arg(
+        long,
+        default_value_t = 8_545,
+        help = "Base JSON-RPC port; validator i uses base port plus i"
+    )]
     pub base_rpc_port: u16,
-    #[arg(long, default_value_t = DEFAULT_BASE_METRICS_PORT)]
+    #[arg(long, default_value_t = DEFAULT_BASE_METRICS_PORT, help = "Base Prometheus port; validator i uses base port plus i")]
     pub base_metrics_port: u16,
-    #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST))]
+    #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST), help = "IP address on which validators listen")]
     pub bind_ip: IpAddr,
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Public IP for a validator; provide one value per validator"
+    )]
     pub public_host: Vec<IpAddr>,
-    #[arg(long)]
+    #[arg(long, help = "Directory for validator storage")]
     pub storage_dir: Option<PathBuf>,
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Genesis file path, resolved relative to the current directory"
+    )]
     pub genesis_path: Option<PathBuf>,
-    #[arg(long)]
+    #[arg(long, help = "Optional indexer endpoint URL")]
     pub indexer_url: Option<String>,
-    #[arg(long, default_value_t = 0)]
+    #[arg(
+        long,
+        default_value_t = 0,
+        help = "Deterministic RNG seed; use a non-default value outside local development"
+    )]
     pub seed: u64,
 }
 
