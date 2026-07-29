@@ -89,18 +89,22 @@ impl<D: ClobDB> ClobLedger<D> {
         self.db
     }
 
+    #[must_use]
     pub async fn nonce(&self, account: &Address) -> Result<u64, ClobError> {
         self.db.nonce(account).await
     }
 
+    #[must_use]
     pub async fn market(&self, id: &MarketId) -> Result<Option<Market>, ClobError> {
         self.db.market(id).await
     }
 
+    #[must_use]
     pub async fn market_sequence(&self, id: &MarketId) -> Result<u64, ClobError> {
         self.db.market_sequence(id).await
     }
 
+    #[must_use]
     pub async fn markets(&self) -> Result<Vec<Market>, ClobError> {
         let ids = self.db.market_index().await?;
         let mut markets = Vec::with_capacity(ids.len());
@@ -110,24 +114,29 @@ impl<D: ClobDB> ClobLedger<D> {
         Ok(markets)
     }
 
+    #[must_use]
     pub async fn order(&self, id: &OrderId) -> Result<Option<Order>, ClobError> {
         self.db.order(id).await
     }
 
+    #[must_use]
     pub async fn book(&self, market: &MarketId, side: Side) -> Result<Vec<Order>, ClobError> {
         let ids = self.db.side_book(market, side).await?;
         self.load_orders(ids).await
     }
 
+    #[must_use]
     pub async fn account_orders(&self, account: &Address) -> Result<Vec<Order>, ClobError> {
         let ids = self.db.account_orders(account).await?;
         self.load_orders(ids).await
     }
 
+    #[must_use]
     pub async fn fill(&self, id: &FillId) -> Result<Option<Fill>, ClobError> {
         self.db.fill(id).await
     }
 
+    #[must_use]
     pub async fn market_fills(&self, market: &MarketId) -> Result<Vec<Fill>, ClobError> {
         let ids = self.db.market_fills(market).await?;
         let mut fills = Vec::with_capacity(ids.len());
@@ -440,6 +449,7 @@ fn order_priority_cmp(left: &Order, right: &Order) -> Ordering {
 }
 
 /// Return an asset pair in deterministic ascending order.
+#[must_use]
 pub fn canonical_asset_pair(a: AssetId, b: AssetId) -> (AssetId, AssetId) {
     if a <= b {
         (a, b)
@@ -453,6 +463,7 @@ pub fn canonical_asset_pair(a: AssetId, b: AssetId) -> (AssetId, AssetId) {
 /// Asset ids are sorted before hashing so `A/B` and `B/A` resolve to the same market.
 /// `tick_size` and `lot_size` are included so permissionless creation cannot be
 /// frontrun with incompatible market parameters.
+#[must_use]
 pub fn market_id(
     base_asset: &AssetId,
     quote_asset: &AssetId,
