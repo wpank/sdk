@@ -13,7 +13,7 @@ use nunchi_crypto::PrivateKey;
 use crate::{
     market_id, AssetId, ClobActor, ClobConfig, ClobDB, ClobError, ClobGenesis, ClobLedger,
     ClobMailbox, ClobMarketGenesis, ClobOperation, FillId, Market, MatchBatch, MatchEngine,
-    OrderId, Side, TimeInForce, Transaction, MAX_FILLS_PER_MARKET,
+    OrderId, OrderStatus, Side, TimeInForce, Transaction, MAX_FILLS_PER_MARKET,
 };
 
 #[derive(Default)]
@@ -297,6 +297,21 @@ fn apply_match_batch_records_replayed_fills_and_residual_orders() {
             .unwrap();
         assert_eq!(maker_orders.len(), 1);
         assert_eq!(maker_orders[0].id, OrderId(ask.digest()));
+
+        let closed_bid = ledger
+            .order(&OrderId(bid.digest()))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(closed_bid.status, OrderStatus::Filled);
+        assert_eq!(closed_bid.remaining_base, 0);
+        assert_eq!(closed_bid.filled_base, 4);
+
+        let bidder_orders = ledger
+            .account_orders(&Address::external(&taker.public_key()))
+            .await
+            .unwrap();
+        assert!(bidder_orders.is_empty());
     });
 }
 
@@ -1155,8 +1170,14 @@ fn rpc_queries_ledger_state() {
         let (canonical_base, _) = crate::canonical_asset_pair(asset(b"base"), asset(b"quote"));
         assert_eq!(market_response.base_asset, encoded_id(&canonical_base));
 
-        assert!(rpc.order(encoded_id(&ask_id)).await.unwrap().is_none());
-        assert!(rpc.order(encoded_id(&bid_id)).await.unwrap().is_none());
+        let ask = rpc.order(encoded_id(&ask_id)).await.unwrap().unwrap();
+        assert_eq!(ask.status, "filled");
+        assert_eq!(ask.remaining_base, "0");
+        assert_eq!(ask.filled_base, "2");
+        let bid = rpc.order(encoded_id(&bid_id)).await.unwrap().unwrap();
+        assert_eq!(bid.status, "filled");
+        assert_eq!(bid.remaining_base, "0");
+        assert_eq!(bid.filled_base, "2");
 
         let asks = rpc.book(market_hex.clone(), "ask".to_string()).await.unwrap();
         assert_eq!(asks.market, market_hex);

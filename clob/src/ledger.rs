@@ -249,9 +249,6 @@ impl<D: ClobDB> ClobLedger<D> {
                     "match batches may only carry signed place-order intents",
                 ));
             };
-            if self.db.order(&OrderId(tx.digest())).await?.is_some() {
-                return Err(ClobError::InvalidOrder("duplicate order id"));
-            }
             let expected = match expected_nonces.get(&tx.account_id) {
                 Some(expected) => *expected,
                 None => self.db.nonce(&tx.account_id).await?,
@@ -262,6 +259,9 @@ impl<D: ClobDB> ClobLedger<D> {
                     expected,
                     actual: tx.payload.nonce,
                 });
+            }
+            if self.db.order(&OrderId(tx.digest())).await?.is_some() {
+                return Err(ClobError::InvalidOrder("duplicate order id"));
             }
             expected_nonces.insert(
                 tx.account_id.clone(),
@@ -311,8 +311,8 @@ impl<D: ClobDB> ClobLedger<D> {
             }
             self.db.set_market_fills(&fill.market, &market_fills);
         }
-        for (order_id, order) in replay.orders {
-            self.persist_order_update(order_id, &order).await?;
+        for (_, order) in replay.orders {
+            self.persist_order_update(&order).await?;
         }
         for (market, sequence) in replay.sequences {
             self.db.set_market_sequence(&market, sequence);
@@ -347,19 +347,15 @@ impl<D: ClobDB> ClobLedger<D> {
         Ok(orders)
     }
 
-    async fn persist_order_update(
-        &mut self,
-        order_id: OrderId,
-        order: &Order,
-    ) -> Result<(), ClobError> {
+    async fn persist_order_update(&mut self, order: &Order) -> Result<(), ClobError> {
         if order.status.is_open() && order.remaining_base > 0 {
             self.db.set_order(order);
             self.upsert_side_book_order(order).await?;
             self.upsert_account_order(order).await?;
         } else {
+            self.db.set_order(order);
             self.remove_side_book_order(order).await?;
             self.remove_account_order(order).await?;
-            self.db.remove_order(&order_id);
         }
         Ok(())
     }
