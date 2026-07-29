@@ -27,16 +27,66 @@ pub trait BlockExtension: 'static {
 /// Finalization/reporting is intentionally not part of this trait. Extensions that need finalized
 /// block notifications should wire that through the consensus/marshal reporter path that owns
 /// acknowledgements for those notifications.
+///
+/// # Call lifecycle
+///
+/// The methods on this trait are called in the following order depending on the phase:
+///
+/// **Proposal (leader only):**
+/// 1. [`propose`](Self::propose) -- generate the payload.
+/// 2. [`apply_payload`](Self::apply_payload) -- apply it to the state batch used for the proposal.
+///
+/// **Verify (all validators for a received block):**
+/// 1. [`verify_payload`](Self::verify_payload) -- stateless/local validation.
+/// 2. [`apply_payload`](Self::apply_payload) -- apply it to a temporary state batch
+///    (`commit_extension = false`). State changes are discarded after verification.
+///
+/// **Apply (certified block, all validators):**
+/// 1. [`apply_payload`](Self::apply_payload) -- apply it to the persistent state batch
+///    (`commit_extension = true`).
+/// 2. [`commit_payload`](Self::commit_payload) -- perform irreversible side effects.
 pub trait ConsensusExtension: BlockExtension + Clone + Send + 'static {
-    /// Produce the extension payload for the next proposal.
+    /// Produce the extension payload to include in the next proposed block.
+    ///
+    /// Called only when this node is the elected block leader, before the block is sent
+    /// to other validators. The returned payload is embedded in the block and will be
+    /// passed to [`verify_payload`](Self::verify_payload) on receiving validators.
+    ///
+    /// Side effects should be deferred until [`commit_payload`](Self::commit_payload)
+    /// because the proposal may not reach consensus.
     fn propose(&mut self) -> impl Future<Output = Self::Payload> + Send;
 
-    /// Verify an extension payload included in a proposed block.
+    /// Verify an extension payload received in a proposed block.
+    ///
+    /// Called during the **verify** phase, before
+    /// [`apply_payload`](Self::apply_payload). Returning `false` causes the
+    /// block to be rejected (the verify path returns `None` immediately).
+    ///
+    /// This is treated as a **consensus rule**: all honest validators must
+    /// agree on the result for the same payload, otherwise the network will
+    /// diverge. Implementations must not mutate any persistent state because
+    /// this method may be called for blocks that are ultimately not applied.
     fn verify_payload(&mut self, _payload: &Self::Payload) -> impl Future<Output = bool> + Send {
         std::future::ready(true)
     }
 
-    /// Apply the extension payload to the same authenticated state as runtime transactions.
+    /// Apply the extension payload to the same authenticated state store used by
+    /// runtime transactions.
+    ///
+    /// Called in **both** the verify phase and the apply phase:
+    ///
+    /// - **Verify:** `commit_extension` is `false`. State changes are written to a
+    ///   temporary batch that is discarded after verification.
+    /// - **Apply (certified block):** `commit_extension` is `true`. State changes are
+    ///   committed and [`commit_payload`](Self::commit_payload) is called afterwards.
+    ///
+    /// Returning `false` causes the block to be rejected:
+    /// [`discard_block`](crate::EventConsumer::discard_block) is called on the event
+    /// consumer and the execution path returns `None`.
+    ///
+    /// Because this method runs during verify (where the state batch is later
+    /// discarded) **and** again during apply, implementations must be idempotent
+    /// with respect to the provided state store.
     fn apply_payload<S>(
         &mut self,
         _state: &mut S,
@@ -49,7 +99,20 @@ pub trait ConsensusExtension: BlockExtension + Clone + Send + 'static {
         std::future::ready(true)
     }
 
-    /// Run extension side effects that should happen only for a certified block.
+    /// Perform irreversible side effects for a certified block's extension payload.
+    ///
+    /// Called **only** during the apply phase, after
+    /// [`apply_payload`](Self::apply_payload) has returned `true`. Unlike
+    /// `apply_payload`, this method is never called during the verify phase, so
+    /// it executes exactly once per committed block.
+    ///
+    /// Use this for side effects that should only happen when a block is
+    /// definitively committed (e.g., triggering a DKG round, emitting
+    /// notifications).
+    ///
+    /// This method cannot fail (it returns `()`). Any errors should be
+    /// handled internally or cause a panic if they represent unrecoverable
+    /// state corruption.
     fn commit_payload<S>(
         &mut self,
         _state: &mut S,
