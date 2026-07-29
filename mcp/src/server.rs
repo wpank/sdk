@@ -21,6 +21,7 @@ use nunchi_coins::{
 use nunchi_crypto::PublicKey;
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
+    model::{CallToolResult, ContentBlock},
     tool, tool_handler, tool_router, ServerHandler,
 };
 use schemars::JsonSchema;
@@ -261,7 +262,7 @@ impl NunchiServer {
         description = "Query the current nonce of an account on the Nunchi chain. \
                         Returns the next expected nonce to use in a transaction."
     )]
-    async fn coins_nonce(&self, Parameters(p): Parameters<NonceParams>) -> String {
+    async fn coins_nonce(&self, Parameters(p): Parameters<NonceParams>) -> CallToolResult {
         self.rpc_call("coins.nonce", json!({ "account": p.account }))
             .await
     }
@@ -275,7 +276,7 @@ impl NunchiServer {
         description = "Look up a token registered in the Nunchi coin ledger by its hex coin ID. \
                         Returns symbol, name, decimals, issuer, total_supply, and max_supply."
     )]
-    async fn coins_token(&self, Parameters(p): Parameters<TokenParams>) -> String {
+    async fn coins_token(&self, Parameters(p): Parameters<TokenParams>) -> CallToolResult {
         self.rpc_call("coins.token", json!({ "coin": p.coin }))
             .await
     }
@@ -288,7 +289,7 @@ impl NunchiServer {
         description = "Query how many units of a specific coin an account holds. \
                         Returns the amount as a decimal string (u128)."
     )]
-    async fn coins_balance(&self, Parameters(p): Parameters<BalanceParams>) -> String {
+    async fn coins_balance(&self, Parameters(p): Parameters<BalanceParams>) -> CallToolResult {
         self.rpc_call(
             "coins.balance",
             json!({ "account": p.account, "coin": p.coin }),
@@ -304,7 +305,7 @@ impl NunchiServer {
         name = "coins_state_root",
         description = "Fetch the current authenticated state root (SHA-256 hex) of the Nunchi coin ledger."
     )]
-    async fn coins_state_root(&self) -> String {
+    async fn coins_state_root(&self) -> CallToolResult {
         self.rpc_call("coins.state_root", json!(null)).await
     }
 
@@ -321,7 +322,7 @@ impl NunchiServer {
     async fn coins_submit_transaction(
         &self,
         Parameters(p): Parameters<SubmitTransactionParams>,
-    ) -> String {
+    ) -> CallToolResult {
         self.rpc_call(
             "coins.submit_transaction",
             json!({ "transaction": p.transaction }),
@@ -341,7 +342,7 @@ impl NunchiServer {
     async fn coins_transaction_status(
         &self,
         Parameters(p): Parameters<TransactionStatusParams>,
-    ) -> String {
+    ) -> CallToolResult {
         self.rpc_call("coins.transaction_status", json!({ "hash": p.hash }))
             .await
     }
@@ -353,7 +354,7 @@ impl NunchiServer {
         name = "chain_status",
         description = "Get the current applied block height and state root of the Nunchi chain."
     )]
-    async fn chain_status(&self) -> String {
+    async fn chain_status(&self) -> CallToolResult {
         self.rpc_call("chain.status", json!(null)).await
     }
 
@@ -370,11 +371,14 @@ impl NunchiServer {
                         Works offline – no node required. \
                         Returns the 32-byte (64 hex char) account address."
     )]
-    async fn sdk_derive_address(&self, Parameters(p): Parameters<DeriveAddressParams>) -> String {
-        match decode_value::<PublicKey>(&p.public_key_hex, "public key") {
-            Ok(pk) => encode_value(&external_account_id(&pk)),
-            Err(e) => format!("Error: {e}"),
-        }
+    async fn sdk_derive_address(
+        &self,
+        Parameters(p): Parameters<DeriveAddressParams>,
+    ) -> CallToolResult {
+        tool_result(
+            decode_value::<PublicKey>(&p.public_key_hex, "public key")
+                .map(|pk| encode_value(&external_account_id(&pk))),
+        )
     }
 
     /// Derive the bootstrap address of a multisig account from its initial policy.
@@ -392,11 +396,11 @@ impl NunchiServer {
     async fn sdk_derive_multisig_address(
         &self,
         Parameters(p): Parameters<DeriveMultisigAddressParams>,
-    ) -> String {
-        match build_multisig_policy(p.threshold, &p.public_keys_hex) {
-            Ok(policy) => encode_value(&multisig_account_id(&policy)),
-            Err(e) => format!("Error: {e}"),
-        }
+    ) -> CallToolResult {
+        tool_result(
+            build_multisig_policy(p.threshold, &p.public_keys_hex)
+                .map(|policy| encode_value(&multisig_account_id(&policy))),
+        )
     }
 
     /// Compute the deterministic coin ID that the Nunchi ledger will assign to a new token.
@@ -409,20 +413,23 @@ impl NunchiServer {
                         will assign to a new token created by a given issuer at a given nonce. \
                         Works offline – no node required."
     )]
-    async fn sdk_derive_coin_id(&self, Parameters(p): Parameters<DeriveCoinIdParams>) -> String {
-        match build_coin_spec_from_params(
-            &p.symbol,
-            &p.name,
-            p.decimals,
-            &p.initial_supply,
-            p.max_supply.as_deref(),
-        ) {
-            Ok(spec) => match decode_value::<nunchi_coins::Address>(&p.issuer, "issuer address") {
-                Ok(issuer) => encode_value(&TokenFactory::derive_coin_id(&issuer, p.nonce, &spec)),
-                Err(e) => format!("Error: {e}"),
-            },
-            Err(e) => format!("Error: {e}"),
-        }
+    async fn sdk_derive_coin_id(
+        &self,
+        Parameters(p): Parameters<DeriveCoinIdParams>,
+    ) -> CallToolResult {
+        tool_result((|| -> anyhow::Result<String> {
+            let spec = build_coin_spec_from_params(
+                &p.symbol,
+                &p.name,
+                p.decimals,
+                &p.initial_supply,
+                p.max_supply.as_deref(),
+            )?;
+            let issuer = decode_value::<nunchi_coins::Address>(&p.issuer, "issuer address")?;
+            Ok(encode_value(&TokenFactory::derive_coin_id(
+                &issuer, p.nonce, &spec,
+            )))
+        })())
     }
 
     /// Build and sign a coin Transfer transaction.
@@ -434,8 +441,11 @@ impl NunchiServer {
         description = "Build and sign a Nunchi coin Transfer transaction offline. \
                         Returns hex-encoded transaction bytes to submit via coins_submit_transaction."
     )]
-    async fn sdk_build_transfer(&self, Parameters(p): Parameters<BuildTransferParams>) -> String {
-        match (|| -> anyhow::Result<String> {
+    async fn sdk_build_transfer(
+        &self,
+        Parameters(p): Parameters<BuildTransferParams>,
+    ) -> CallToolResult {
+        tool_result((|| -> anyhow::Result<String> {
             let signer = decode_value::<PrivateKey>(&p.private_key_hex, "private key")?;
             let coin = decode_value::<CoinId>(&p.coin, "coin id")?;
             let from = decode_value::<nunchi_coins::Address>(&p.from, "from address")?;
@@ -455,10 +465,7 @@ impl NunchiServer {
                 },
             );
             Ok(encode_value(&tx))
-        })() {
-            Ok(hex) => hex,
-            Err(e) => format!("Error: {e}"),
-        }
+        })())
     }
 
     /// Build and sign a coin Mint transaction.
@@ -470,8 +477,8 @@ impl NunchiServer {
         description = "Build and sign a Nunchi coin Mint transaction offline (issuer only). \
                         Returns hex-encoded transaction bytes to submit via coins_submit_transaction."
     )]
-    async fn sdk_build_mint(&self, Parameters(p): Parameters<BuildMintParams>) -> String {
-        match (|| -> anyhow::Result<String> {
+    async fn sdk_build_mint(&self, Parameters(p): Parameters<BuildMintParams>) -> CallToolResult {
+        tool_result((|| -> anyhow::Result<String> {
             let signer = decode_value::<PrivateKey>(&p.private_key_hex, "private key")?;
             let coin = decode_value::<CoinId>(&p.coin, "coin id")?;
             let to = decode_value::<nunchi_coins::Address>(&p.to, "to address")?;
@@ -481,10 +488,7 @@ impl NunchiServer {
                 .map_err(|_| anyhow::anyhow!("amount is not a valid u128"))?;
             let tx = Transaction::sign(&signer, p.nonce, CoinOperation::Mint { coin, to, amount });
             Ok(encode_value(&tx))
-        })() {
-            Ok(hex) => hex,
-            Err(e) => format!("Error: {e}"),
-        }
+        })())
     }
 
     /// Build and sign a coin Burn transaction.
@@ -496,8 +500,8 @@ impl NunchiServer {
                         Destroys the specified amount of coins from the `from` account. \
                         Returns hex-encoded transaction bytes to submit via coins_submit_transaction."
     )]
-    async fn sdk_build_burn(&self, Parameters(p): Parameters<BuildBurnParams>) -> String {
-        match (|| -> anyhow::Result<String> {
+    async fn sdk_build_burn(&self, Parameters(p): Parameters<BuildBurnParams>) -> CallToolResult {
+        tool_result((|| -> anyhow::Result<String> {
             let signer = decode_value::<PrivateKey>(&p.private_key_hex, "private key")?;
             let coin = decode_value::<CoinId>(&p.coin, "coin id")?;
             let from = decode_value::<nunchi_coins::Address>(&p.from, "from address")?;
@@ -508,10 +512,7 @@ impl NunchiServer {
             let tx =
                 Transaction::sign(&signer, p.nonce, CoinOperation::Burn { coin, from, amount });
             Ok(encode_value(&tx))
-        })() {
-            Ok(hex) => hex,
-            Err(e) => format!("Error: {e}"),
-        }
+        })())
     }
 
     /// Build and sign a CreateToken transaction.
@@ -529,8 +530,8 @@ impl NunchiServer {
     async fn sdk_build_create_token(
         &self,
         Parameters(p): Parameters<BuildCreateTokenParams>,
-    ) -> String {
-        match (|| -> anyhow::Result<String> {
+    ) -> CallToolResult {
+        tool_result((|| -> anyhow::Result<String> {
             let signer = decode_value::<PrivateKey>(&p.private_key_hex, "private key")?;
             let spec = build_coin_spec_from_params(
                 &p.symbol,
@@ -541,10 +542,7 @@ impl NunchiServer {
             )?;
             let tx = Transaction::sign(&signer, p.nonce, CoinOperation::CreateToken { spec });
             Ok(encode_value(&tx))
-        })() {
-            Ok(hex) => hex,
-            Err(e) => format!("Error: {e}"),
-        }
+        })())
     }
 
     /// Build and sign a RegisterAccountPolicy transaction.
@@ -561,8 +559,8 @@ impl NunchiServer {
     async fn sdk_build_register_account_policy(
         &self,
         Parameters(p): Parameters<BuildRegisterAccountPolicyParams>,
-    ) -> String {
-        match (|| -> anyhow::Result<String> {
+    ) -> CallToolResult {
+        tool_result((|| -> anyhow::Result<String> {
             let signer = decode_value::<PrivateKey>(&p.private_key_hex, "private key")?;
             let account_id = decode_value::<nunchi_coins::Address>(&p.account_id, "account_id")?;
             let policy = build_multisig_policy(p.threshold, &p.signer_public_keys_hex)?;
@@ -572,10 +570,7 @@ impl NunchiServer {
                 CoinOperation::RegisterAccountPolicy { account_id, policy },
             );
             Ok(encode_value(&tx))
-        })() {
-            Ok(hex) => hex,
-            Err(e) => format!("Error: {e}"),
-        }
+        })())
     }
 
     // ── repo source-code tools ────────────────────────────────────────────────
@@ -592,12 +587,12 @@ impl NunchiServer {
                         Returns newline-separated relative paths. \
                         Hidden directories and build artifacts are excluded."
     )]
-    async fn repo_list_files(&self, Parameters(p): Parameters<RepoListFilesParams>) -> String {
+    async fn repo_list_files(
+        &self,
+        Parameters(p): Parameters<RepoListFilesParams>,
+    ) -> CallToolResult {
         let sub = p.path.as_deref().unwrap_or(".");
-        match list_repo_files(&self.repo_path, sub) {
-            Ok(files) => files.join("\n"),
-            Err(e) => format!("Error: {e}"),
-        }
+        tool_result(list_repo_files(&self.repo_path, sub).map(|files| files.join("\n")))
     }
 
     /// Read the full content of a file in the repository.
@@ -610,11 +605,11 @@ impl NunchiServer {
                         Provide the path relative to the repository root (e.g. coins/src/lib.rs). \
                         Files larger than 256 KiB are truncated."
     )]
-    async fn repo_read_file(&self, Parameters(p): Parameters<RepoReadFileParams>) -> String {
-        match read_repo_file(&self.repo_path, &p.path) {
-            Ok(content) => content,
-            Err(e) => format!("Error: {e}"),
-        }
+    async fn repo_read_file(
+        &self,
+        Parameters(p): Parameters<RepoReadFileParams>,
+    ) -> CallToolResult {
+        tool_result(read_repo_file(&self.repo_path, &p.path))
     }
 
     /// Search for a plain-text pattern across source files in the repository.
@@ -628,32 +623,43 @@ impl NunchiServer {
                         Optionally restrict to a sub-path and toggle case sensitivity. \
                         Results are capped at 200 matches."
     )]
-    async fn repo_search_code(&self, Parameters(p): Parameters<RepoSearchCodeParams>) -> String {
+    async fn repo_search_code(
+        &self,
+        Parameters(p): Parameters<RepoSearchCodeParams>,
+    ) -> CallToolResult {
         let sub = p.path.as_deref().unwrap_or(".");
         let case_insensitive = p.case_insensitive.unwrap_or(false);
-        match search_repo_code(&self.repo_path, sub, &p.pattern, case_insensitive) {
-            Ok(matches) => {
+        tool_result(
+            search_repo_code(&self.repo_path, sub, &p.pattern, case_insensitive).map(|matches| {
                 if matches.is_empty() {
                     "No matches found.".to_string()
                 } else {
                     matches.join("\n")
                 }
-            }
-            Err(e) => format!("Error: {e}"),
-        }
+            }),
+        )
     }
 
     // ── private helpers ───────────────────────────────────────────────────────
 
-    async fn rpc_call(&self, method: &str, params: Value) -> String {
-        match self.rpc.call(method, params).await {
-            Ok(v) => v.to_string(),
-            Err(e) => format!("Error: {e}"),
-        }
+    async fn rpc_call(&self, method: &str, params: Value) -> CallToolResult {
+        tool_result(
+            self.rpc
+                .call(method, params)
+                .await
+                .map(|value| value.to_string()),
+        )
     }
 }
 
 // ── free helpers ──────────────────────────────────────────────────────────────
+
+fn tool_result(result: anyhow::Result<String>) -> CallToolResult {
+    match result {
+        Ok(content) => CallToolResult::success(vec![ContentBlock::text(content)]),
+        Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+    }
+}
 
 fn build_multisig_policy(
     threshold: u16,
@@ -861,4 +867,25 @@ fn search_repo_code(
         }
     }
     Ok(hits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tool_result;
+
+    #[test]
+    fn tool_result_marks_failures_as_errors() {
+        let result = tool_result(Err(anyhow::anyhow!("node unavailable")));
+
+        assert_eq!(result.is_error, Some(true));
+        assert_eq!(result.content.len(), 1);
+    }
+
+    #[test]
+    fn tool_result_marks_successes_as_non_errors() {
+        let result = tool_result(Ok("value".to_string()));
+
+        assert_eq!(result.is_error, Some(false));
+        assert_eq!(result.content.len(), 1);
+    }
 }
