@@ -1,3 +1,9 @@
+//! CLI argument types and helpers for generating a `coins-chain` local testnet.
+//!
+//! The [`Generate`] struct is the primary entry point: it is consumed directly
+//! as a `clap` subcommand by `xtask` and also constructed programmatically via
+//! [`Generate::local`] by the `narae` crate.
+
 use clap::Args;
 use nunchi_coins_chain::testnet::{
     generate_local_testnet, LocalTestnetConfig, LocalTestnetManifest,

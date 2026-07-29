@@ -1,3 +1,9 @@
+//! CLI entry point for the `xtask` workspace automation binary.
+//!
+//! Run `xtask --help` for available subcommands. The reusable library types
+//! live in the [`nunchi_xtask`] crate so that other binaries (e.g. `narae`)
+//! can share the same configuration structs.
+
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
