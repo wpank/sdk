@@ -116,12 +116,12 @@ impl<D: ClobDB> ClobLedger<D> {
 
     pub async fn book(&self, market: &MarketId, side: Side) -> Result<Vec<Order>, ClobError> {
         let ids = self.db.side_book(market, side).await?;
-        self.load_orders(ids).await
+        self.load_orders(&ids).await
     }
 
     pub async fn account_orders(&self, account: &Address) -> Result<Vec<Order>, ClobError> {
         let ids = self.db.account_orders(account).await?;
-        self.load_orders(ids).await
+        self.load_orders(&ids).await
     }
 
     pub async fn fill(&self, id: &FillId) -> Result<Option<Fill>, ClobError> {
@@ -277,7 +277,8 @@ impl<D: ClobDB> ClobLedger<D> {
                 starting_sequences.insert(*market, self.db.market_sequence(market).await?);
             }
         }
-        let resting_orders = self.load_resting_orders(markets.keys().copied().collect()).await?;
+        let market_ids: Vec<MarketId> = markets.keys().copied().collect();
+        let resting_orders = self.load_resting_orders(&market_ids).await?;
 
         let replay = MatchEngine::replay_with_resting(
             &resting_orders,
@@ -323,19 +324,19 @@ impl<D: ClobDB> ClobLedger<D> {
         Ok(())
     }
 
-    async fn load_orders(&self, ids: Vec<OrderId>) -> Result<Vec<Order>, ClobError> {
+    async fn load_orders(&self, ids: &[OrderId]) -> Result<Vec<Order>, ClobError> {
         let mut orders = Vec::with_capacity(ids.len());
         for id in ids {
-            orders.push(self.db.order(&id).await?.ok_or(ClobError::MissingOrder)?);
+            orders.push(self.db.order(id).await?.ok_or(ClobError::MissingOrder)?);
         }
         Ok(orders)
     }
 
-    async fn load_resting_orders(&self, markets: Vec<MarketId>) -> Result<Vec<Order>, ClobError> {
+    async fn load_resting_orders(&self, markets: &[MarketId]) -> Result<Vec<Order>, ClobError> {
         let mut orders = Vec::new();
         for market in markets {
             for side in [Side::Bid, Side::Ask] {
-                let ids = self.db.side_book(&market, side).await?;
+                let ids = self.db.side_book(market, side).await?;
                 for id in ids {
                     let order = self.db.order(&id).await?.ok_or(ClobError::MissingOrder)?;
                     if order.status.is_open() && order.remaining_base > 0 {
