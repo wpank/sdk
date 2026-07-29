@@ -1,6 +1,6 @@
 use super::MemoryState;
 use crate::{
-    CustomDB, CustomError, CustomLedger, CustomOperation, Transaction, ValueCleared, ValueSet,
+    CustomError, CustomLedger, CustomOperation, Transaction, ValueCleared, ValueSet,
     VALUE_CLEARED_EVENT, VALUE_SET_EVENT,
 };
 use commonware_codec::DecodeExt;
@@ -136,8 +136,7 @@ fn nonce_overflow_emits_no_event_and_leaves_value_unchanged() {
             CustomOperation::SetValue { value: 99 },
         );
         let mut ledger = CustomLedger::new(&mut state);
-        ledger.db.set_nonce(&account, u64::MAX);
-        ledger.db.set_value(&account, 7);
+        ledger.seed_state(&account, u64::MAX, Some(7));
         let mut events = event_sink();
 
         assert_eq!(

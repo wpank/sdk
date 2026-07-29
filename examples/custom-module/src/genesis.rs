@@ -24,7 +24,7 @@ impl<D: CustomDB> CustomLedger<D> {
     pub async fn apply_genesis(&mut self, genesis: &CustomGenesis) -> Result<(), CustomError> {
         for account in &genesis.accounts {
             let id = decode_hex::<Address>(&account.account, "account")?;
-            self.db.set_value(&id, account.value);
+            self.set_value(&id, account.value);
         }
         Ok(())
     }

@@ -26,7 +26,7 @@ pub enum CustomError {
 /// Deterministic state machine for the custom module.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CustomLedger<D> {
-    pub(crate) db: D,
+    db: D,
 }
 
 impl<D: CustomDB> CustomLedger<D> {
@@ -51,6 +51,10 @@ impl<D: CustomDB> CustomLedger<D> {
 
     pub async fn value(&self, account: &Address) -> Result<Option<u64>, CustomError> {
         self.db.value(account).await
+    }
+
+    pub(crate) fn set_value(&mut self, account: &Address, value: u64) {
+        self.db.set_value(account, value);
     }
 
     pub async fn apply_transaction<Events>(
@@ -82,7 +86,7 @@ impl<D: CustomDB> CustomLedger<D> {
     fn apply_operation(&mut self, account_id: &Address, operation: &CustomOperation) -> Event {
         match operation {
             CustomOperation::SetValue { value } => {
-                self.db.set_value(account_id, *value);
+                self.set_value(account_id, *value);
                 value_set_event(ValueSet {
                     account_id: account_id.clone(),
                     value: *value,
@@ -94,6 +98,16 @@ impl<D: CustomDB> CustomLedger<D> {
                     account_id: account_id.clone(),
                 })
             }
+        }
+    }
+}
+
+#[cfg(test)]
+impl<D: CustomDB> CustomLedger<D> {
+    pub(crate) fn seed_state(&mut self, account: &Address, nonce: u64, value: Option<u64>) {
+        self.db.set_nonce(account, nonce);
+        if let Some(value) = value {
+            self.set_value(account, value);
         }
     }
 }
