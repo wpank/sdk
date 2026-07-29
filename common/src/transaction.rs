@@ -21,6 +21,7 @@ pub struct TransactionPayload<Operation> {
 }
 
 impl<Operation> TransactionPayload<Operation> {
+    /// Construct a transaction payload from a nonce and operation.
     pub fn new(nonce: u64, operation: Operation) -> Self {
         Self { nonce, operation }
     }
@@ -58,6 +59,12 @@ pub struct AccountSignature {
 }
 
 impl AccountSignature {
+    /// Sign a payload as one signer in a **multisig** authorization.
+    ///
+    /// Uses `AUTH_MULTISIG` as the signing domain tag. Do not use this to sign
+    /// single-signer (external-account) transactions; use [`Transaction::sign`]
+    /// instead, which uses `AUTH_SINGLE`. Mixing up the two tags will cause
+    /// signature verification to silently fail.
     pub fn sign<Operation: self::Operation>(
         signer: &PrivateKey,
         account_id: &Address,
@@ -72,6 +79,10 @@ impl AccountSignature {
         }
     }
 
+    /// Verify this account signature against the given account and payload.
+    ///
+    /// Uses `AUTH_MULTISIG` as the signing domain tag, matching
+    /// [`AccountSignature::sign`].
     pub fn verify<Operation: self::Operation>(
         &self,
         account_id: &Address,
@@ -130,6 +141,18 @@ pub enum Authorization {
 }
 
 impl Authorization {
+    /// Verify the authorization against the given account and payload.
+    ///
+    /// For `Single` authorization, verifies the signature using `AUTH_SINGLE`
+    /// as the domain tag and checks that the signer matches the account ID.
+    ///
+    /// For `Multisig` authorization, verifies every [`AccountSignature`] using
+    /// `AUTH_MULTISIG` as the domain tag. Signatures must appear in **strictly
+    /// ascending encoded-key order** with **no duplicate signers**; if this
+    /// invariant is violated the method returns an error.
+    /// [`Transaction::sign_multisig`] enforces this ordering automatically, but
+    /// callers constructing `Authorization::Multisig` manually must sort
+    /// signatures themselves.
     pub fn verify<Operation: self::Operation>(
         &self,
         account_id: &Address,
@@ -245,6 +268,11 @@ pub struct Transaction<Operation> {
 }
 
 impl<Operation: self::Operation> Transaction<Operation> {
+    /// Create a single-signer external-account transaction.
+    ///
+    /// The account ID is derived from `signer.public_key()`. Uses `AUTH_SINGLE`
+    /// as the signing domain tag, which differs from the `AUTH_MULTISIG` tag
+    /// used by [`AccountSignature::sign`].
     pub fn sign(signer: &PrivateKey, nonce: u64, operation: Operation) -> Self {
         let signer_public = signer.public_key();
         let account_id = Address::external(&signer_public);
@@ -263,6 +291,12 @@ impl<Operation: self::Operation> Transaction<Operation> {
         }
     }
 
+    /// Create a multisig transaction.
+    ///
+    /// Each signer in `signers` produces an [`AccountSignature`] using
+    /// `AUTH_MULTISIG` as the domain tag. Signatures are automatically sorted
+    /// by encoded public key before storage, satisfying the ordering invariant
+    /// required by [`Authorization::verify`].
     pub fn sign_multisig(
         account_id: Address,
         policy: MultisigPolicy,
@@ -283,10 +317,21 @@ impl<Operation: self::Operation> Transaction<Operation> {
         }
     }
 
+    /// Verify all signatures on this transaction.
+    ///
+    /// Delegates to [`Authorization::verify`]. For multisig transactions,
+    /// signatures must be in strictly ascending encoded-key order with no
+    /// duplicates.
     pub fn verify(&self) -> Result<(), SignatureError> {
         self.authorization.verify(&self.account_id, &self.payload)
     }
 
+    /// Compute the SHA-256 digest of the entire encoded transaction, including
+    /// both the payload and the authorization block.
+    ///
+    /// Because the authorization is part of the encoding, the digest changes
+    /// whenever a signature is added or removed. Keep this in mind when using
+    /// the digest as a mempool deduplication key.
     pub fn digest(&self) -> Digest {
         Sha256::hash(&self.encode())
     }
