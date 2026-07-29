@@ -64,7 +64,7 @@ impl<T: PoolTransaction> MempoolHandle<T> {
     pub async fn submit(&self, tx: T) -> Result<Digest, AdmissionError> {
         let started = Instant::now();
         if let Some(metrics) = self.metrics.get() {
-            metrics.submitted(SubmitSource::Rpc, 1);
+            metrics.received(SubmitSource::Rpc, 1);
         }
         if let Err(error) = Pool::check_stateless(&tx, &self.config) {
             let result = Err(error);
@@ -94,7 +94,7 @@ impl<T: PoolTransaction> MempoolHandle<T> {
     pub async fn submit_many(&self, txs: Vec<T>) -> Vec<Result<Digest, AdmissionError>> {
         let started = Instant::now();
         if let Some(metrics) = self.metrics.get() {
-            metrics.submitted(SubmitSource::RpcBatch, txs.len() as u64);
+            metrics.received(SubmitSource::RpcBatch, txs.len() as u64);
         }
         let mut results = vec![None; txs.len()];
         let mut verified = Vec::with_capacity(txs.len());
@@ -478,7 +478,7 @@ where
         match T::read_cfg(&mut bytes, &()) {
             Ok(tx) => {
                 if let Some(metrics) = self.mempool.metrics.get() {
-                    metrics.submitted(SubmitSource::P2p, 1);
+                    metrics.received(SubmitSource::P2p, 1);
                 }
                 let result = Pool::check_stateless(&tx, self.mempool.pool.config())
                     .and_then(|()| self.mempool.pool.admit_verified(tx));

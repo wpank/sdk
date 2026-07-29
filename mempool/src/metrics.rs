@@ -56,7 +56,7 @@ pub(crate) struct MempoolMetrics {
     ready_lanes: Gauge,
     ready_transactions: Gauge,
     submissions: CounterFamily<AdmissionLabel>,
-    submitted_transactions: CounterFamily<SourceLabel>,
+    received_transactions: CounterFamily<SourceLabel>,
     dropped_transactions: CounterFamily<DropLabel>,
     finalized_transactions: Counter,
     pending_requests: Counter,
@@ -77,8 +77,8 @@ impl MempoolMetrics {
                 "current executable transaction count across ready lanes",
             ),
             submissions: context.family("submissions", "transaction admission outcomes by status"),
-            submitted_transactions: context
-                .family("submitted_transactions", "submitted transactions by source"),
+            received_transactions: context
+                .family("received_transactions", "transactions received by source"),
             dropped_transactions: context.family(
                 "dropped_transactions",
                 "transactions dropped from the pool by reason",
@@ -123,8 +123,8 @@ impl MempoolMetrics {
         let _ = self.ready_transactions.try_set(ready_transactions);
     }
 
-    pub fn submitted(&self, source: SubmitSource, count: u64) {
-        self.submitted_transactions
+    pub fn received(&self, source: SubmitSource, count: u64) {
+        self.received_transactions
             .get_or_create(&SourceLabel { source })
             .inc_by(count);
     }
