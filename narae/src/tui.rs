@@ -233,7 +233,10 @@ fn handle_key(app: &mut App, code: KeyCode) {
             KeyCode::Char('S') => app.shutdown_all(),
             KeyCode::Char('r') => app.restart_selected(),
             KeyCode::Char(c) if c.is_ascii_digit() => {
-                app.select_node(c.to_digit(10).unwrap() as usize);
+                // Safe: c.is_ascii_digit() guarantees to_digit(10) returns Some.
+                if let Some(index) = c.to_digit(10) {
+                    app.select_node(index as usize);
+                }
             }
             _ => {}
         },
