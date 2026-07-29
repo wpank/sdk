@@ -66,20 +66,30 @@ pub enum SubmitResult {
     Stale,
 }
 
+/// Mutable state owned exclusively by [`BridgeActor`].
 #[derive(Debug)]
 struct State {
+    /// The highest-view foreign finalization accepted so far, or `None` if none has been accepted.
     latest: BridgePayload,
 }
 
+/// Messages dispatched to the [`BridgeActor`] event loop.
+///
+/// Variants with a `responder` field are request/response: the sender waits for
+/// the actor's reply. [`Message::Clear`] is fire-and-forget: no response is sent.
 enum Message {
+    /// Request the current cached finalization. Read-only.
     Latest {
         responder: oneshot::Sender<BridgePayload>,
     },
+    /// Reset the cached finalization to `None`. Fire-and-forget; no response.
     Clear,
+    /// Verify a payload against the configured foreign network. Read-only; does not update state.
     VerifyPayload {
         payload: BridgePayload,
         responder: oneshot::Sender<bool>,
     },
+    /// Verify a foreign finalization and, if valid and newer than the cached latest, store it.
     Submit {
         finalization: Finalization,
         responder: oneshot::Sender<SubmitResult>,
