@@ -1,3 +1,9 @@
+//! Transaction and operation types for the custom module.
+//!
+//! [`CustomOperation`] defines the operations the custom module supports.
+//! [`TransactionPayload`] and [`Transaction`] are type aliases that bind the
+//! generic Nunchi transaction types to [`CustomOperation`].
+
 use crate::CUSTOM_NAMESPACE;
 use commonware_codec::{EncodeSize, Error, Read, ReadExt, Write};
 use nunchi_common::Operation;

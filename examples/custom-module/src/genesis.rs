@@ -1,3 +1,8 @@
+//! Genesis (initial state) types for the custom module.
+//!
+//! [`CustomGenesis`] is deserialized from the node's genesis configuration and
+//! fed into [`CustomLedger::apply_genesis`] at chain initialization time.
+
 use crate::{CustomDB, CustomError, CustomLedger};
 use commonware_codec::DecodeExt;
 use commonware_formatting::from_hex;
@@ -16,6 +21,9 @@ pub struct CustomGenesis {
 pub struct CustomAccountGenesis {
     /// Hex-encoded [`Address`].
     pub account: String,
+    /// Initial custom value for this account. A value of `0` is a valid
+    /// initial value and is distinct from never having been set (which
+    /// would be represented by omitting the account from the genesis list).
     pub value: u64,
 }
 
