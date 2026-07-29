@@ -45,14 +45,33 @@ impl<D: CustomDB> CustomLedger<D> {
         self.db
     }
 
+    /// Return the current nonce for `account`.
+    ///
+    /// Returns `0` if the account has never transacted.
     pub async fn nonce(&self, account: &Address) -> Result<u64, CustomError> {
         self.db.nonce(account).await
     }
 
+    /// Return the current custom value for `account`.
+    ///
+    /// Returns `None` if the value has never been set or has been cleared.
+    /// `Some(0)` is a valid stored value and is distinct from `None`.
     pub async fn value(&self, account: &Address) -> Result<Option<u64>, CustomError> {
         self.db.value(account).await
     }
 
+    /// Apply a signed transaction to the ledger, updating the account's nonce
+    /// and executing the embedded operation.
+    ///
+    /// # Errors
+    /// - [`CustomError::BadSignature`] -- if `tx.verify()` fails.
+    /// - [`CustomError::NonceMismatch`] -- if `tx.payload.nonce` does not
+    ///   equal the stored nonce.
+    /// - [`CustomError::NonceOverflow`] -- if incrementing the nonce would
+    ///   overflow `u64`.
+    /// - [`CustomError::Storage`] -- if a state read fails.
+    ///
+    /// On error, no state is modified and no events are emitted.
     pub async fn apply_transaction<Events>(
         &mut self,
         tx: &Transaction,
