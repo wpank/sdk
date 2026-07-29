@@ -14,6 +14,7 @@ use jsonrpsee::{
     types::{ErrorCode, ErrorObjectOwned, Params},
     Methods, RpcModule,
 };
+use nunchi_common::Address;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
@@ -102,5 +103,12 @@ pub fn invalid_params(message: impl Into<String>) -> ErrorObjectOwned {
 /// Convert module/application failures into a JSON-RPC server error.
 pub fn module_error(message: impl Into<String>) -> ErrorObjectOwned {
     ErrorObjectOwned::owned(MODULE_ERROR_CODE, "Module error", Some(message.into()))
+}
+
+/// Decode a bech32-encoded account address, returning a JSON-RPC
+/// invalid-params error on failure.
+pub fn decode_account(value: &str) -> RpcResult<Address> {
+    Address::from_bech32(value)
+        .map_err(|err| invalid_params(format!("invalid account address: {err}")))
 }
 });

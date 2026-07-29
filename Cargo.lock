@@ -2940,6 +2940,7 @@ dependencies = [
  "commonware-formatting",
  "commonware-macros",
  "jsonrpsee",
+ "nunchi-common",
  "serde",
  "thiserror 2.0.18",
 ]

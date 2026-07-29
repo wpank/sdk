@@ -17,7 +17,7 @@ use jsonrpsee::{
     core::{async_trait, RegisterMethodError, RpcResult},
     proc_macros::rpc,
 };
-use nunchi_rpc::{decode_hex, encode_hex, invalid_params, module_error, RpcRouter};
+use nunchi_rpc::{decode_account, decode_hex, encode_hex, module_error, RpcRouter};
 use serde::{Deserialize, Serialize};
 
 use crate::{Address, CoinDB, CoinId, Ledger, LedgerError, TokenDefinition};
@@ -212,11 +212,6 @@ where
     Q: CoinQuery,
 {
     router.merge(rpc.into_rpc())
-}
-
-fn decode_account(value: &str) -> RpcResult<Address> {
-    Address::from_bech32(value)
-        .map_err(|err| invalid_params(format!("invalid account address: {err}")))
 }
 
 fn decode_coin(value: &str) -> RpcResult<CoinId> {
