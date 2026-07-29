@@ -87,8 +87,8 @@ impl<E> CoinQuery for StatefulQuery<E>
 where
     E: Context + Spawner + Metrics + Clock + rand::Rng + Send + Sync + 'static,
 {
-    async fn nonce(&self, account: Address) -> Result<u64, LedgerError> {
-        self.ledger().await.nonce(&account).await
+    async fn nonce(&self, account: &Address) -> Result<u64, LedgerError> {
+        self.ledger().await.nonce(account).await
     }
 
     async fn factory_nonce(&self) -> Result<u64, LedgerError> {
@@ -99,8 +99,8 @@ where
         self.ledger().await.token(&coin).await
     }
 
-    async fn balance(&self, account: Address, coin: CoinId) -> Result<u128, LedgerError> {
-        self.ledger().await.balance(&account, &coin).await
+    async fn balance(&self, account: &Address, coin: &CoinId) -> Result<u128, LedgerError> {
+        self.ledger().await.balance(account, coin).await
     }
 
     async fn state_root(&self) -> Result<Digest, LedgerError> {

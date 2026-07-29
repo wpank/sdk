@@ -45,8 +45,8 @@ impl MockQuery {
 
 #[async_trait]
 impl crate::rpc::CoinQuery for MockQuery {
-    async fn nonce(&self, account: crate::Address) -> Result<u64, LedgerError> {
-        assert_eq!(account, self.inner.account);
+    async fn nonce(&self, account: &crate::Address) -> Result<u64, LedgerError> {
+        assert_eq!(*account, self.inner.account);
         Ok(7)
     }
 
@@ -59,9 +59,9 @@ impl crate::rpc::CoinQuery for MockQuery {
         Ok(Some(self.inner.token.clone()))
     }
 
-    async fn balance(&self, account: crate::Address, coin: CoinId) -> Result<u128, LedgerError> {
-        assert_eq!(account, self.inner.account);
-        assert_eq!(coin, self.inner.coin);
+    async fn balance(&self, account: &crate::Address, coin: &CoinId) -> Result<u128, LedgerError> {
+        assert_eq!(*account, self.inner.account);
+        assert_eq!(*coin, self.inner.coin);
         Ok(42)
     }
 
