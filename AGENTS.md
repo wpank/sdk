@@ -353,7 +353,7 @@ fn foo() -> usize {
 - Implement `Clone` as cheaply as possible (often just `Arc` clones)
 - Avoid allocations in hot paths
 - Prefer static dispatch with generics over trait objects where possible
-- Use `context.shared(true).spawn()` for CPU-intensive work in async contexts
+- Use `context.spawn(...)` for async work; use `context.dedicated().spawn(...)` for CPU-intensive work that should run on a dedicated OS thread (e.g., cryptographic operations)
 - When in doubt, write a benchmark and profile the code (don't trust your intuition)
 
 ### Debugging Patterns
