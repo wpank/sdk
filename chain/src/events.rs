@@ -171,11 +171,13 @@ impl InMemoryEventConsumer {
     }
 
     /// Return the number of reports received so far.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.reports.lock().expect("event consumer poisoned").len()
     }
 
     /// Return true when no reports have been received.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

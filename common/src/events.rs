@@ -84,11 +84,13 @@ impl VecEventSink {
     }
 
     /// Return the number of events emitted so far.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.events.len()
     }
 
     /// Return true when no events have been emitted.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }

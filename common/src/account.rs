@@ -174,6 +174,7 @@ impl MultisigPolicy {
         &self.signers
     }
 
+    #[must_use]
     pub fn contains(&self, signer: &PublicKey) -> bool {
         self.signers.iter().any(|candidate| candidate == signer)
     }

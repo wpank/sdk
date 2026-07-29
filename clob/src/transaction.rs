@@ -38,6 +38,7 @@ pub struct MatchBatch {
 }
 
 impl MatchBatch {
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.orders.is_empty() && self.fills.is_empty()
     }
