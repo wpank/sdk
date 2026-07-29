@@ -26,13 +26,13 @@ use nunchi_common::CommitState;
 /// Read-only coin state required by the coin RPC server.
 #[async_trait]
 pub trait CoinQuery: Clone + Send + Sync + 'static {
-    async fn nonce(&self, account: Address) -> Result<u64, LedgerError>;
+    async fn nonce(&self, account: &Address) -> Result<u64, LedgerError>;
 
     async fn factory_nonce(&self) -> Result<u64, LedgerError>;
 
     async fn token(&self, coin: CoinId) -> Result<Option<TokenDefinition>, LedgerError>;
 
-    async fn balance(&self, account: Address, coin: CoinId) -> Result<u128, LedgerError>;
+    async fn balance(&self, account: &Address, coin: &CoinId) -> Result<u128, LedgerError>;
 
     async fn state_root(&self) -> Result<Digest, LedgerError>;
 }
@@ -67,8 +67,8 @@ impl<D> CoinQuery for SharedLedger<D>
 where
     D: CoinDB + CommitState + Send + Sync + 'static,
 {
-    async fn nonce(&self, account: Address) -> Result<u64, LedgerError> {
-        self.lock().await.nonce(&account).await
+    async fn nonce(&self, account: &Address) -> Result<u64, LedgerError> {
+        self.lock().await.nonce(account).await
     }
 
     async fn factory_nonce(&self) -> Result<u64, LedgerError> {
@@ -79,8 +79,8 @@ where
         self.lock().await.token(&coin).await
     }
 
-    async fn balance(&self, account: Address, coin: CoinId) -> Result<u128, LedgerError> {
-        self.lock().await.balance(&account, &coin).await
+    async fn balance(&self, account: &Address, coin: &CoinId) -> Result<u128, LedgerError> {
+        self.lock().await.balance(account, coin).await
     }
 
     async fn state_root(&self) -> Result<Digest, LedgerError> {
@@ -125,7 +125,7 @@ where
 {
     async fn nonce(&self, account: String) -> RpcResult<NonceResponse> {
         let account = decode_account(&account)?;
-        let nonce = self.query.nonce(account.clone()).await.map_err(rpc_error)?;
+        let nonce = self.query.nonce(&account).await.map_err(rpc_error)?;
         Ok(NonceResponse {
             account: account.to_bech32(),
             nonce,
@@ -148,7 +148,7 @@ where
         let coin = decode_coin(&coin)?;
         let amount = self
             .query
-            .balance(account.clone(), coin)
+            .balance(&account, &coin)
             .await
             .map_err(rpc_error)?;
         Ok(BalanceResponse {

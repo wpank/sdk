@@ -20,7 +20,7 @@ use crate::{
 /// Read-only CLOB state required by the CLOB RPC server.
 #[async_trait]
 pub trait ClobQuery: Clone + Send + Sync + 'static {
-    async fn nonce(&self, account: Address) -> Result<u64, ClobError>;
+    async fn nonce(&self, account: &Address) -> Result<u64, ClobError>;
 
     async fn market(&self, market: MarketId) -> Result<Option<Market>, ClobError>;
 
@@ -30,7 +30,7 @@ pub trait ClobQuery: Clone + Send + Sync + 'static {
 
     async fn book(&self, market: MarketId, side: Side) -> Result<Vec<Order>, ClobError>;
 
-    async fn account_orders(&self, account: Address) -> Result<Vec<Order>, ClobError>;
+    async fn account_orders(&self, account: &Address) -> Result<Vec<Order>, ClobError>;
 
     async fn fill(&self, fill: FillId) -> Result<Option<Fill>, ClobError>;
 
@@ -69,8 +69,8 @@ impl<D> ClobQuery for SharedLedger<D>
 where
     D: ClobDB + CommitState + Send + Sync + 'static,
 {
-    async fn nonce(&self, account: Address) -> Result<u64, ClobError> {
-        self.lock().await.nonce(&account).await
+    async fn nonce(&self, account: &Address) -> Result<u64, ClobError> {
+        self.lock().await.nonce(account).await
     }
 
     async fn market(&self, market: MarketId) -> Result<Option<Market>, ClobError> {
@@ -89,8 +89,8 @@ where
         self.lock().await.book(&market, side).await
     }
 
-    async fn account_orders(&self, account: Address) -> Result<Vec<Order>, ClobError> {
-        self.lock().await.account_orders(&account).await
+    async fn account_orders(&self, account: &Address) -> Result<Vec<Order>, ClobError> {
+        self.lock().await.account_orders(account).await
     }
 
     async fn fill(&self, fill: FillId) -> Result<Option<Fill>, ClobError> {
@@ -155,7 +155,7 @@ where
 {
     async fn nonce(&self, account: String) -> RpcResult<NonceResponse> {
         let account = decode_account(&account)?;
-        let nonce = self.query.nonce(account.clone()).await.map_err(rpc_error)?;
+        let nonce = self.query.nonce(&account).await.map_err(rpc_error)?;
         Ok(NonceResponse {
             account: account.to_bech32(),
             nonce,
@@ -216,7 +216,7 @@ where
         let account = decode_account(&account)?;
         let orders = self
             .query
-            .account_orders(account)
+            .account_orders(&account)
             .await
             .map_err(rpc_error)?
             .into_iter()
