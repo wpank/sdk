@@ -252,9 +252,10 @@ impl<D: ClobDB> ClobLedger<D> {
             if self.db.order(&OrderId(tx.digest())).await?.is_some() {
                 return Err(ClobError::InvalidOrder("duplicate order id"));
             }
-            let expected = match expected_nonces.get(&tx.account_id) {
-                Some(expected) => *expected,
-                None => self.db.nonce(&tx.account_id).await?,
+            let expected = if let Some(&expected) = expected_nonces.get(&tx.account_id) {
+                expected
+            } else {
+                self.db.nonce(&tx.account_id).await?
             };
             if tx.payload.nonce != expected {
                 return Err(ClobError::NonceMismatch {

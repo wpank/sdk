@@ -132,19 +132,18 @@ impl<T: PoolTransaction> Pool<T> {
             .entry(lane.clone())
             .or_default()
             .insert(nonce, entry);
-        match previous {
-            Some(replaced) => {
-                let old_digest = replaced.digest;
-                self.index.remove(&old_digest);
-                self.status.insert(
-                    old_digest,
-                    TxStatus::Dropped {
-                        reason: DropReason::Replaced,
-                    },
-                );
-                self.record_drop(DropReason::Replaced);
-            }
-            None => self.total_count += 1,
+        if let Some(replaced) = previous {
+            let old_digest = replaced.digest;
+            self.index.remove(&old_digest);
+            self.status.insert(
+                old_digest,
+                TxStatus::Dropped {
+                    reason: DropReason::Replaced,
+                },
+            );
+            self.record_drop(DropReason::Replaced);
+        } else {
+            self.total_count += 1;
         }
         self.index.insert(digest, (lane.clone(), nonce));
         self.status.insert(digest, TxStatus::Pending);
