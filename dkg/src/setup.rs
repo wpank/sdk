@@ -103,8 +103,9 @@ mod serde_hex_ordered {
                     let bytes = from_hex(&hex_str).ok_or_else(|| {
                         serde::de::Error::custom("failed to deserialize: invalid hex string")
                     })?;
-                    let item = T::decode(&mut bytes.as_slice())
-                        .map_err(|_| serde::de::Error::custom("failed to decode bytes"))?;
+                    let item = T::decode(&mut bytes.as_slice()).map_err(|error| {
+                        serde::de::Error::custom(format!("failed to decode bytes: {error}"))
+                    })?;
                     items.push(item);
                 }
                 Set::try_from(items).map_err(|_| serde::de::Error::custom("duplicate item"))
