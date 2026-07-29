@@ -79,46 +79,76 @@ fn market_sequence_key(market: &MarketId) -> Digest {
 }
 
 /// Typed state access required by [`crate::ClobLedger`].
+///
+/// Every `set_*` and `remove_*` method is a **buffered write**: the mutation is
+/// staged in the underlying [`StateStore`] write buffer and is only made
+/// durable when the consensus layer commits the containing block. Implementors
+/// must not flush writes eagerly; doing so would break the ledger's
+/// all-or-nothing write model where a rejected block discards all buffered
+/// mutations.
+///
+/// A blanket implementation is provided for any `S: StateStore + Send + Sync`.
 #[async_trait]
 pub trait ClobDB {
+    /// Return the current nonce for `account`, or `0` if unset.
     async fn nonce(&self, account: &Address) -> Result<u64, ClobError>;
 
+    /// Buffer a nonce update for `account`. Not durable until block commit.
     fn set_nonce(&mut self, account: &Address, nonce: u64);
 
+    /// Look up market metadata by id. Returns `None` if the market does not exist.
     async fn market(&self, id: &MarketId) -> Result<Option<Market>, ClobError>;
 
+    /// Buffer a market metadata write. Not durable until block commit.
     fn set_market(&mut self, market: &Market);
 
+    /// Return the list of all registered market ids.
     async fn market_index(&self) -> Result<Vec<MarketId>, ClobError>;
 
+    /// Buffer an update to the global market index. Not durable until block commit.
     fn set_market_index(&mut self, markets: &[MarketId]);
 
+    /// Look up an order by id. Returns `None` if not found.
     async fn order(&self, id: &OrderId) -> Result<Option<Order>, ClobError>;
 
+    /// Buffer an order write. Not durable until block commit.
     fn set_order(&mut self, order: &Order);
 
+    /// Buffer an order removal. Not durable until block commit.
     fn remove_order(&mut self, order: &OrderId);
 
+    /// Return the ordered list of resting order ids for one side of a market.
     async fn side_book(&self, market: &MarketId, side: Side) -> Result<Vec<OrderId>, ClobError>;
 
+    /// Buffer a replacement of the order id list for one side of a market.
+    /// Not durable until block commit.
     fn set_side_book(&mut self, market: &MarketId, side: Side, orders: &[OrderId]);
 
+    /// Return the list of open order ids belonging to `account`.
     async fn account_orders(&self, account: &Address) -> Result<Vec<OrderId>, ClobError>;
 
+    /// Buffer a replacement of the account order index. Not durable until block commit.
     fn set_account_orders(&mut self, account: &Address, orders: &[OrderId]);
 
+    /// Look up a fill by id. Returns `None` if not found or pruned.
     async fn fill(&self, id: &FillId) -> Result<Option<Fill>, ClobError>;
 
+    /// Buffer a fill write. Not durable until block commit.
     fn set_fill(&mut self, fill: &Fill);
 
+    /// Buffer a fill removal (used when pruning old fills). Not durable until block commit.
     fn remove_fill(&mut self, fill: &FillId);
 
+    /// Return the rolling list of fill ids for a market.
     async fn market_fills(&self, market: &MarketId) -> Result<Vec<FillId>, ClobError>;
 
+    /// Buffer a replacement of the market fill index. Not durable until block commit.
     fn set_market_fills(&mut self, market: &MarketId, fills: &[FillId]);
 
+    /// Return the current monotonic sequence counter for a market, or `0` if unset.
     async fn market_sequence(&self, market: &MarketId) -> Result<u64, ClobError>;
 
+    /// Buffer a market sequence update. Not durable until block commit.
     fn set_market_sequence(&mut self, market: &MarketId, sequence: u64);
 }
 

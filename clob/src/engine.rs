@@ -21,19 +21,49 @@ struct Book {
 }
 
 /// Output from replaying signed order intents through the matcher.
+///
+/// All three fields are populated deterministically: given the same inputs
+/// every validator will produce an identical `ReplayResult`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ReplayResult {
+    /// Fills generated during replay, in the order they occurred.
     pub fills: Vec<Fill>,
+    /// Cumulative order state after replay. Each entry maps an [`OrderId`] to
+    /// its final [`Order`] snapshot (which may be open, partially filled,
+    /// filled, or expired depending on time-in-force).
     pub orders: BTreeMap<OrderId, Order>,
+    /// Updated per-market sequence counters reflecting all orders and fills
+    /// produced during replay.
     pub sequences: BTreeMap<MarketId, u64>,
 }
 
 impl MatchEngine {
+    /// Create an empty match engine with no resting orders.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Replay signed `PlaceOrder` intents in order, starting each market at the supplied sequence.
+    /// Replay signed `PlaceOrder` intents in order, starting each market at
+    /// the supplied sequence, with no pre-existing resting orders.
+    ///
+    /// This is a convenience wrapper around [`Self::replay_with_resting`] that
+    /// passes an empty resting-order slice.
+    ///
+    /// # Parameters
+    ///
+    /// * `orders` -- signed [`Transaction`]s, each carrying a
+    ///   [`ClobOperation::PlaceOrder`]. They are replayed in slice order.
+    /// * `markets` -- metadata for every market referenced by `orders`.
+    /// * `sequences` -- starting monotonic sequence counter per market. Each
+    ///   order placement and fill increments the counter for its market.
+    /// * `context` -- the [`RuntimeContext`] (block height and timestamp) that
+    ///   tags every order and fill created during replay.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ClobError`] if any order has an invalid signature, references
+    /// an unknown market, or has price/quantity parameters that violate market
+    /// tick or lot constraints.
     pub fn replay(
         orders: &[Transaction],
         markets: &BTreeMap<MarketId, Market>,
@@ -43,7 +73,26 @@ impl MatchEngine {
         Self::replay_with_resting(&[], orders, markets, sequences, context)
     }
 
-    /// Replay signed order intents after seeding already-active resting orders.
+    /// Replay signed order intents after seeding the engine with committed
+    /// resting orders.
+    ///
+    /// Validators call this method to deterministically reproduce the proposer's
+    /// match result. The proposer uses it (via [`ClobActor`]) to build a
+    /// candidate [`MatchBatch`] from locally collected intents.
+    ///
+    /// # Parameters
+    ///
+    /// * `resting_orders` -- open orders already committed on-chain that should
+    ///   be loaded into the engine before processing new intents.
+    /// * `orders` -- new signed [`Transaction`]s to replay in slice order.
+    /// * `markets` -- metadata for every market referenced by any order.
+    /// * `sequences` -- starting monotonic sequence counter per market.
+    /// * `context` -- the [`RuntimeContext`] used for deterministic timestamps.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ClobError`] on signature failure, unknown market, or
+    /// invalid order parameters.
     pub fn replay_with_resting(
         resting_orders: &[Order],
         orders: &[Transaction],
