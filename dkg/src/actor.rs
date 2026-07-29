@@ -545,7 +545,15 @@ where
 
                         // Finalize the round before acknowledging
                         //
-                        // TODO(#3453): Minimize end-of-epoch processing via pre-verify
+                        // TODO: Minimize end-of-epoch processing via pre-verify.
+                        // Currently, all dealer log verification happens synchronously
+                        // here at the last block of each epoch. For large dealer sets
+                        // this causes a latency spike in block acknowledgment. The fix
+                        // is to incrementally verify logs as they arrive after the
+                        // midpoint (EpochPhase::Midpoint/Late), so this finalize() call
+                        // only aggregates already-verified results rather than doing all
+                        // the work at once.
+                        // See: https://github.com/nunchi-labs/sdk/issues/410
                         let mut logs = Logs::<_, _, N3f1>::new(round.clone());
                         for (dealer, log) in storage.logs(epoch) {
                             logs.record(dealer, log);
