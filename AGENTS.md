@@ -359,7 +359,7 @@ fn foo() -> usize {
 ### Debugging Patterns
 
 - Use `tracing` for structured, leveled logging throughout the codebase
-- Implement metrics (via prometheus) for performance-critical operations
+- Implement metrics via `commonware_runtime::telemetry::metrics` (`Counter`, `Gauge`, `Histogram`) for performance-critical operations
 - Add comprehensive context to errors for better debugging
 - Write a failing test case for a suspected bug before claiming it is a bug
 
