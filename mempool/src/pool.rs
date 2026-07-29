@@ -281,22 +281,27 @@ impl<T: PoolTransaction> Pool<T> {
         self.record_stats();
     }
 
+    #[must_use]
     pub fn status_of(&self, digest: &Digest) -> Option<TxStatus> {
         self.status.get(digest)
     }
 
+    #[must_use]
     pub fn total_count(&self) -> usize {
         self.total_count
     }
 
+    #[must_use]
     pub fn lane_count(&self) -> usize {
         self.queues.len()
     }
 
+    #[must_use]
     pub fn ready_lane_count(&self) -> usize {
         self.ready_positions.len()
     }
 
+    #[must_use]
     pub fn ready_transaction_count(&self) -> usize {
         self.total_ready_count
     }
