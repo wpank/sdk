@@ -28,45 +28,117 @@ The Nunchi SDK is an easy-to-use modular blockchain framework offering financial
 
 A chain built with the Nunchi SDK adopts our coin and account model, dkg resharing, and bridging setup. The SDK is handcrafted for the requirements of specialized low-latency finance.
 
-## Modules
+## Architecture
 
-This repository will contain modules for building public and private blockchains, as well as sequencer systems / rollups. 
+The SDK is organized in layers. Lower layers are foundational and used by
+everything above them. Optional extension crates can be added to a chain
+independently. The diagram below shows only the Nunchi SDK dependency edges
+(commonware crates omitted for clarity).
 
-### Blockchain Basics
+```
+                      ┌───────────┐
+                      │  nunchi   │
+                      │  crypto   │
+                      └─────┬─────┘
+                            │
+                      ┌─────▼─────┐
+                      │  nunchi   │
+                      │  common   │
+                      └──┬──┬──┬──┘
+                         │  │  │
+            ┌────────────┘  │  └────────────┐
+            │               │               │
+      ┌─────▼─────┐  ┌─────▼─────┐  ┌──────▼─────┐
+      │  nunchi   │  │  nunchi   │  │   nunchi   │
+      │  coins   │  │  mempool  │  │  authority │
+      └───────────┘  └─────┬─────┘  └────────────┘
+                           │
+              ┌────────────┤
+              │            │
+        ┌─────▼─────┐     │      ┌───────────┐
+        │  nunchi   │     │      │  nunchi   │
+        │   dkg    ◄──────┘      │   rpc    │
+        └─────┬─────┘            └───────────┘
+              │
+        ┌─────▼─────┐
+        │  nunchi   │
+        │   chain   │
+        └──┬─────┬──┘
+           │     │
+     ┌─────▼──┐ ┌▼────────┐
+     │ nunchi │ │  nunchi  │
+     │ bridge │ │   clob   │
+     └────────┘ └──────────┘
+```
 
-* [`nunchi-coins`](coins/) - defines what a coin and account are
-* [`nunchi-common`](common/) - core abstractions for addresses, state db, and runtime
-* [`nunchi-crypto`](crypto/) - core primitives/wrappers around commonware cryptographic primitives
-* [`nunchi-rpc`](rpc/) - core abstractions for modular RPC
-* [`nunchi-dkg`](dkg/) - contains dkg resharing ceremony logic and a consensus engine orchestator
-* [`nunchi-bridge`](bridge/) - bridges state roots from other chains, to verify against
-* [`nunchi-mempool`](mempool/) - simple p2p mempool
-* [`nunchi-oracle`](oracle/) - ingests namespaced, arbitrary data for interpretation by other modules 
-* `nunchi-chat` - allows humans or agents to publish to permanent on-chain public conversations
-* `nunchi-factory` - wrapper of coins for mass issuance 
+**Foundational crates** (required by most chains):
 
-### Network Infrastructure 
+| Crate | Purpose |
+|-------|---------|
+| [`nunchi-crypto`](crypto/) | Key types and signature wrappers around commonware cryptographic primitives |
+| [`nunchi-common`](common/) | Addresses, state DB abstractions, and runtime context |
+| [`nunchi-coins`](coins/) | Account model, ledger, token definitions, and fee policy |
 
-* [`nunchi-authority`](authority/) - provides a proof of authority setup for a chain
-* `nunchi-pos` - provides a proof of stake security setup for a chain
+**Chain runtime** (assemble a running chain):
 
-* [`nunchi-narae`](narae/) - local devnet runner
-* [`nunchi-chain`](chain/) - runtime primitives for generated nunchi chains.
+| Crate | Purpose |
+|-------|---------|
+| [`nunchi-chain`](chain/) | Block types, application trait, and consensus extension interface |
+| [`nunchi-mempool`](mempool/) | P2P transaction pool |
+| [`nunchi-dkg`](dkg/) | DKG resharing ceremony logic and consensus engine orchestrator |
+| [`nunchi-authority`](authority/) | Proof-of-authority validator set management |
+| [`nunchi-rpc`](rpc/) | Modular JSON-RPC server abstractions |
 
-### Financial Primitives
+**Optional extensions** (plug into a chain as needed):
 
-* `nunchi-margin` - user has BTC + nunchi and doesn't want to sell, and deposits BTC+nunchi and gets a stablecoin.  Could be backed by other coins, not just btc and nunchi. 
-* `nunchi-securities` - Non-synthetic perps contracts (delivery of tokenized stock)
-* `nunchi-vaults` - a module for running vaults composed of many types of capital, traded by an authorised offchain party
-* [`nunchi-clob`](clob/) - used on the global chain, provides liquidity between local chain tokens
-* `nunchi-derivatives` - ingests a price feed and creates derivatives products
-* `nunchi-stablecoin` - a wrapper of coins special for the needs of stablecoins
+| Crate | Purpose |
+|-------|---------|
+| [`nunchi-bridge`](bridge/) | Foreign chain finalization certificate embedding |
+| [`nunchi-oracle`](oracle/) | Interval-aware on-chain data store for namespaced, arbitrary data |
+| [`nunchi-clob`](clob/) | Central limit order book for spot and derivatives execution |
 
-### Chain Examples
+**Development tooling:**
 
-* [`coins-chain`](examples/coins/chain) - default PoA chain
-* [`bridge-chain`](examples/bridge-chain) - two chains bridging consensus certificates
-* [`custom-module`](examples/custom-module) - starter template for creating a custom nunchi module
+| Crate | Purpose |
+|-------|---------|
+| [`narae`](narae/) | Local multi-node devnet runner with TUI dashboard |
+| [`nunchi-mcp`](mcp/) | MCP server exposing the SDK's JSON-RPC surface as AI-readable tools |
+
+**Example binaries** (runnable reference implementations):
+
+| Example | Purpose |
+|---------|---------|
+| [`coins-chain`](examples/coins/chain) | Reference PoA chain combining the core SDK crates |
+| [`coins-indexer`](examples/coins/indexer) | Off-chain HTTP indexer for coins-chain consensus data |
+| [`bridge-chain`](examples/bridge-chain) | Two-chain example bridging consensus certificates |
+| [`custom-module`](examples/custom-module) | Starter template for creating a custom Nunchi module |
+
+### Getting started
+
+**Building a new chain:** start with `nunchi-chain`, `nunchi-coins`,
+`nunchi-dkg`, and `nunchi-mempool`. Add `nunchi-authority` for a PoA
+validator set. See [`coins-chain`](examples/coins/chain) for a complete
+working example.
+
+**Building an application on an existing chain:** use `nunchi-coins` types and
+`nunchi-rpc` to interact with a running chain over JSON-RPC.
+
+**Creating a custom module:** use the [`custom-module`](examples/custom-module)
+template. Your module will depend on `nunchi-common` and `nunchi-crypto` at
+minimum.
+
+### Planned modules (not yet implemented)
+
+The following modules are planned but do not exist in the repository yet:
+
+* `nunchi-chat` -- permanent on-chain public conversations
+* `nunchi-factory` -- wrapper of coins for mass issuance
+* `nunchi-pos` -- proof-of-stake security setup
+* `nunchi-margin` -- collateralized lending against deposited assets
+* `nunchi-securities` -- tokenized securities and perps contracts
+* `nunchi-vaults` -- multi-asset vaults managed by authorized off-chain parties
+* `nunchi-derivatives` -- price-feed-backed derivatives products
+* `nunchi-stablecoin` -- stablecoin-specific coin wrapper
 
 ## Commonware compatibility
 
