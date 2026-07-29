@@ -398,6 +398,7 @@ impl<E: Context> QmdbState<E> {
 ///
 /// Standalone (no database handle), so a remote verifier can check a proof against a state root it
 /// obtained elsewhere (for example a finalized foreign block).
+#[must_use = "ignoring the return value of a proof verification is a security bug"]
 pub fn verify_state_proof(proof: &StateProof, root: &Digest) -> bool {
     verify_proof::<Sha256, Family, QmdbOperation>(
         &proof.proof,
@@ -415,6 +416,7 @@ pub fn verify_state_proof(proof: &StateProof, root: &Digest) -> bool {
 /// authenticated history. That is sufficient for append-only or content-addressed records (such as
 /// bridge transfer records keyed by the hash of their contents), where a key is written at most
 /// once and never overwritten.
+#[must_use = "ignoring the return value of a proof verification is a security bug"]
 pub fn verify_state_update(proof: &StateProof, root: &Digest, key: &Digest, value: &[u8]) -> bool {
     verify_state_proof(proof, root)
         && proof.operations.iter().any(|op| match op {
