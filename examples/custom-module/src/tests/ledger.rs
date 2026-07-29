@@ -22,3 +22,19 @@ fn ledger_applies_signed_transactions() {
         assert_eq!(ledger.nonce(&account).await.unwrap(), 2);
     });
 }
+
+#[test]
+fn clear_value_on_unset_account_advances_nonce() {
+    let mut state = MemoryState::default();
+    futures::executor::block_on(async {
+        let signer = PrivateKey::ed25519_from_seed(1);
+        let account = Address::external(&signer.public_key());
+        let clear = Transaction::sign(&signer, 0, CustomOperation::ClearValue);
+
+        let mut ledger = CustomLedger::new(&mut state);
+        ledger.apply_transaction(&clear, NoopEventSink).await.unwrap();
+
+        assert_eq!(ledger.value(&account).await.unwrap(), None);
+        assert_eq!(ledger.nonce(&account).await.unwrap(), 1);
+    });
+}
