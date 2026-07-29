@@ -57,8 +57,9 @@ fn order_key(order: &OrderId) -> Digest {
 }
 
 fn side_book_key(market: &MarketId, side: Side) -> Digest {
-    let mut logical = market.encode().as_ref().to_vec();
-    logical.extend_from_slice(side.encode().as_ref());
+    let mut logical = [0; 33];
+    logical[..32].copy_from_slice(market.encode().as_ref());
+    logical[32] = side.encode().as_ref()[0];
     NS.key(Table::SideBook, &logical)
 }
 

@@ -36,14 +36,16 @@ fn decoded<T: Read<Cfg = ()>>(bytes: &[u8]) -> Result<T, OracleError> {
 }
 
 fn namespace_interval_key(namespace: &NamespaceId, interval: &IntervalKey) -> Digest {
-    let mut logical = encoded(namespace);
-    logical.extend_from_slice(interval.encode().as_ref());
+    let mut logical = [0; 40];
+    logical[..32].copy_from_slice(namespace.encode().as_ref());
+    logical[32..].copy_from_slice(interval.encode().as_ref());
     NS.key(Table::NamespaceInterval, &logical)
 }
 
 fn writer_interval_key(writer: &Address, interval: &IntervalKey) -> Digest {
-    let mut logical = writer.encode().as_ref().to_vec();
-    logical.extend_from_slice(interval.encode().as_ref());
+    let mut logical = [0; 40];
+    logical[..32].copy_from_slice(writer.encode().as_ref());
+    logical[32..].copy_from_slice(interval.encode().as_ref());
     NS.key(Table::WriterInterval, &logical)
 }
 
