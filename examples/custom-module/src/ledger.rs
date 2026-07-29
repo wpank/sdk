@@ -9,16 +9,23 @@ use thiserror::Error;
 /// Deterministic custom state-machine error.
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
 pub enum CustomError {
+    /// The transaction signature could not be verified.
     #[error("bad transaction signature: {0}")]
     BadSignature(#[from] SignatureError),
+    /// The transaction nonce differed from the stored nonce.
     #[error("nonce mismatch for {account:?}: expected {expected}, got {actual}")]
     NonceMismatch {
+        /// Account whose nonce did not match.
         account: Box<Address>,
+        /// Nonce expected by the ledger.
         expected: u64,
+        /// Nonce supplied by the transaction.
         actual: u64,
     },
+    /// Incrementing a transaction nonce would overflow.
     #[error("nonce overflow")]
     NonceOverflow,
+    /// The state backend returned an error.
     #[error("state storage error: {0}")]
     Storage(String),
 }
@@ -45,14 +52,17 @@ impl<D: CustomDB> CustomLedger<D> {
         self.db
     }
 
+    /// Return the next expected transaction nonce for `account`.
     pub async fn nonce(&self, account: &Address) -> Result<u64, CustomError> {
         self.db.nonce(account).await
     }
 
+    /// Return the custom value associated with `account`, if one is stored.
     pub async fn value(&self, account: &Address) -> Result<Option<u64>, CustomError> {
         self.db.value(account).await
     }
 
+    /// Verify and apply a transaction, emitting its resulting event.
     pub async fn apply_transaction<Events>(
         &mut self,
         tx: &Transaction,

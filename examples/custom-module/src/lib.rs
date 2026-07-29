@@ -4,6 +4,8 @@
 //! surfaces a custom module normally needs while staying active in the
 //! workspace so skeleton drift is caught by `cargo check` and tests.
 
+#![deny(missing_docs)]
+
 commonware_macros::stability_scope!(ALPHA {
 mod db;
 mod events;

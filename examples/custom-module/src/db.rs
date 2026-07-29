@@ -41,14 +41,19 @@ fn value_key(account: &Address) -> Digest {
 /// Typed state access required by [`crate::CustomLedger`].
 #[async_trait]
 pub trait CustomDB {
+    /// Return the next expected transaction nonce for `account`.
     async fn nonce(&self, account: &Address) -> Result<u64, CustomError>;
 
+    /// Persist the next expected transaction nonce for `account`.
     fn set_nonce(&mut self, account: &Address, nonce: u64);
 
+    /// Return the custom value associated with `account`, if one is stored.
     async fn value(&self, account: &Address) -> Result<Option<u64>, CustomError>;
 
+    /// Persist a custom value for `account`.
     fn set_value(&mut self, account: &Address, value: u64);
 
+    /// Remove the custom value associated with `account`.
     fn remove_value(&mut self, account: &Address);
 }
 

@@ -13,6 +13,7 @@ use crate::CustomError;
 /// Read-only custom state required by the custom RPC server.
 #[async_trait]
 pub trait CustomQuery: Clone + Send + Sync + 'static {
+    /// Return the custom value associated with `account`, if one is stored.
     async fn value(&self, account: Address) -> Result<Option<u64>, CustomError>;
 }
 
@@ -23,6 +24,7 @@ pub struct CustomRpc<Q> {
 }
 
 impl<Q> CustomRpc<Q> {
+    /// Create a custom RPC server over `query`.
     pub fn new(query: Q) -> Self {
         Self { query }
     }
@@ -30,6 +32,7 @@ impl<Q> CustomRpc<Q> {
 
 #[rpc(server, namespace = "custom", namespace_separator = ".")]
 pub trait Custom {
+    /// Return the custom value associated with a hex-encoded account address.
     #[method(name = "value", param_kind = map)]
     async fn value(&self, account: String) -> RpcResult<ValueResponse>;
 }
@@ -46,8 +49,10 @@ where
     }
 }
 
+/// Response returned by the custom value RPC method.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ValueResponse {
+    /// Stored custom value, or `None` if the account has no value.
     pub value: Option<u64>,
 }
 

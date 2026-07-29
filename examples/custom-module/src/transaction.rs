@@ -1,3 +1,5 @@
+//! Transaction operations for the custom module.
+
 use crate::CUSTOM_NAMESPACE;
 use commonware_codec::{EncodeSize, Error, Read, ReadExt, Write};
 use nunchi_common::Operation;
@@ -9,7 +11,10 @@ const OP_CLEAR_VALUE: u8 = 1;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CustomOperation {
     /// Set the caller's custom value.
-    SetValue { value: u64 },
+    SetValue {
+        /// Value to store for the transaction signer.
+        value: u64,
+    },
     /// Clear the caller's custom value.
     ClearValue,
 }

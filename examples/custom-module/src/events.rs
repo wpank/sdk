@@ -1,12 +1,19 @@
+//! Events emitted by custom value operations.
+
 use commonware_codec::{Encode, EncodeSize, Error, Read, ReadExt, Write};
 use nunchi_common::{Address, Event};
 
+/// Topic for events that set a custom value.
 pub const VALUE_SET_EVENT: &[u8] = b"custom.value_set.v1";
+/// Topic for events that clear a custom value.
 pub const VALUE_CLEARED_EVENT: &[u8] = b"custom.value_cleared.v1";
 
+/// Payload for a custom-value-set event.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ValueSet {
+    /// Account whose value was set.
     pub account_id: Address,
+    /// New value stored for the account.
     pub value: u64,
 }
 
@@ -34,8 +41,10 @@ impl EncodeSize for ValueSet {
     }
 }
 
+/// Payload for a custom-value-cleared event.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ValueCleared {
+    /// Account whose value was cleared.
     pub account_id: Address,
 }
 
@@ -61,10 +70,12 @@ impl EncodeSize for ValueCleared {
     }
 }
 
+/// Create an event recording that a custom value was set.
 pub fn value_set_event(value: ValueSet) -> Event {
     Event::new(bytes::Bytes::from_static(VALUE_SET_EVENT), value.encode())
 }
 
+/// Create an event recording that a custom value was cleared.
 pub fn value_cleared_event(value: ValueCleared) -> Event {
     Event::new(
         bytes::Bytes::from_static(VALUE_CLEARED_EVENT),

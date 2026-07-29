@@ -1,3 +1,5 @@
+//! Genesis configuration and initialization for custom values.
+
 use crate::{CustomDB, CustomError, CustomLedger};
 use commonware_codec::DecodeExt;
 use commonware_formatting::from_hex;
@@ -7,6 +9,7 @@ use serde::{Deserialize, Serialize};
 /// JSON-facing custom module genesis state.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CustomGenesis {
+    /// Accounts whose initial custom values should be stored.
     #[serde(default)]
     pub accounts: Vec<CustomAccountGenesis>,
 }
@@ -16,6 +19,7 @@ pub struct CustomGenesis {
 pub struct CustomAccountGenesis {
     /// Hex-encoded [`Address`].
     pub account: String,
+    /// Initial custom value for the account.
     pub value: u64,
 }
 
