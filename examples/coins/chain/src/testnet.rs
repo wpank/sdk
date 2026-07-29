@@ -48,6 +48,14 @@ use std::{
 };
 use tracing::{info, warn, Level};
 
+// Initial hash-table size for the immutable archive ("freezer") index used by the
+// blocks and finalized-blocks storage partitions. The underlying storage grows
+// automatically when the table is full, but pre-sizing avoids rehashing overhead
+// during startup and early operation.
+//
+// 2^14 = 16,384 slots is suitable for validator sets of up to a few thousand nodes
+// and moderate block throughput. Increase for larger deployments expecting high
+// block throughput from the start; decrease for memory-constrained environments.
 const FREEZER_TABLE_INITIAL_SIZE: u32 = 2u32.pow(14);
 const DEFAULT_MAX_BLOCK_TRANSACTIONS: usize = 4_096;
 const DEFAULT_MAX_MESSAGE_SIZE: u32 = 1024 * 1024;

@@ -38,7 +38,13 @@ use std::{
     time::Duration,
 };
 
-const FREEZER_TABLE_INITIAL_SIZE: u32 = 2u32.pow(14); // 1MB
+// Initial hash-table size for the immutable archive ("freezer") index used by the
+// blocks and finalized-blocks storage partitions. The underlying storage grows
+// automatically when the table is full, but pre-sizing avoids rehashing overhead
+// during startup and early operation.
+//
+// 2^14 = 16,384 slots is a reasonable default for test networks.
+const FREEZER_TABLE_INITIAL_SIZE: u32 = 2u32.pow(14);
 const TEST_QUOTA: Quota = Quota::per_second(NZU32!(u32::MAX));
 const MAX_BLOCK_TRANSACTIONS: usize = 256;
 
