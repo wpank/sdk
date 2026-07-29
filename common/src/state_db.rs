@@ -326,6 +326,14 @@ impl<E: Context> CommitState for QmdbState<E> {
 /// against the latest committed root ([`QmdbState::proof`]) or a historical finalized root such as a
 /// foreign block's state root ([`QmdbState::historical_proof`]). Targeting a single key directly
 /// (key -> operation location) is still a follow-up, not covered here.
+///
+/// # Security
+///
+/// A `StateProof` authenticates that a set of operations occurred in the authenticated
+/// history committed under a given state root. It does **not** prove that a key
+/// currently holds a particular value -- a later write to the same key would not be
+/// ruled out. For mutable state, always verify the proof against the **latest committed
+/// root** and confirm no subsequent writes have occurred.
 pub struct StateProof {
     proof: Proof<Family, Digest>,
     start: Location<Family>,
@@ -415,6 +423,19 @@ pub fn verify_state_proof(proof: &StateProof, root: &Digest) -> bool {
 /// authenticated history. That is sufficient for append-only or content-addressed records (such as
 /// bridge transfer records keyed by the hash of their contents), where a key is written at most
 /// once and never overwritten.
+///
+/// # Security
+///
+/// **This function does NOT prove current state.** It proves that the write happened
+/// at some point in authenticated history. For mutable keys (balances, ownership),
+/// calling this with an old `root` and an old `value` will return `true` even if the
+/// key has since been overwritten.
+///
+/// Correct usage for mutable state: verify against the latest committed root AND
+/// confirm the proof covers the most recent operation on this key.
+///
+/// Correct usage for append-only state: verify as-is; a key written at most once
+/// cannot be "overwritten" by a later operation.
 pub fn verify_state_update(proof: &StateProof, root: &Digest, key: &Digest, value: &[u8]) -> bool {
     verify_state_proof(proof, root)
         && proof.operations.iter().any(|op| match op {
