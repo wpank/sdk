@@ -491,6 +491,7 @@ impl<D: CoinDB + CommitState> Ledger<D> {
     }
 
     /// The most recently committed authenticated state root.
+    #[must_use]
     pub fn root(&self) -> Digest {
         self.db.root()
     }
