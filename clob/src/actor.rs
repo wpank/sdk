@@ -18,6 +18,8 @@ use tracing::{debug, warn};
 /// Runtime settings for the validator-local CLOB actor.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ClobConfig {
+    /// Bounded channel capacity for the actor mailbox. Senders will apply
+    /// back-pressure when the channel is full.
     pub mailbox_size: usize,
 }
 
@@ -61,7 +63,14 @@ pub struct ClobMailbox {
 }
 
 impl ClobMailbox {
-    /// Submit a signed owner order intent to the local off-chain book.
+    /// Submit a signed order intent to the local off-chain book.
+    ///
+    /// The order is validated (signature, nonce, market constraints) and, if
+    /// accepted, queued for inclusion in the next proposer match batch.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ClobError`] if validation fails or if the actor has stopped.
     pub async fn submit_order(&self, tx: Transaction) -> Result<(), ClobError> {
         let (responder, receiver) = oneshot::channel();
         let mut sender = self.sender.clone();
@@ -87,7 +96,28 @@ impl ClobMailbox {
         }
     }
 
-    /// Apply order/sequence updates for an accepted match batch.
+    /// Synchronize the actor's local state after a match batch has been
+    /// committed on-chain.
+    ///
+    /// This must be called after a block containing a [`MatchBatch`] has been
+    /// finalized. It removes accepted orders from the pending queue, applies
+    /// order state updates (fills, expirations), advances nonces, and updates
+    /// the committed market sequence so the next proposal builds on the correct
+    /// resting book.
+    ///
+    /// The method is idempotent with respect to ordering: calling it with the
+    /// same committed data twice is safe because accepted orders are removed
+    /// by id.
+    ///
+    /// # Parameters
+    ///
+    /// * `market` -- the market metadata to upsert locally.
+    /// * `sequence` -- the committed sequence counter for this market.
+    /// * `accepted_orders` -- order ids that were part of the committed batch.
+    /// * `order_updates` -- post-commit snapshots of affected orders (`None` =
+    ///   removed).
+    /// * `nonce_updates` -- post-commit nonces for accounts whose orders were
+    ///   included.
     pub async fn sync_accepted(
         &self,
         market: Market,
@@ -115,7 +145,12 @@ impl ClobMailbox {
         receiver.await.unwrap_or(Err(ClobError::ActorStopped))
     }
 
-    /// Apply the committed nonce for an account after payload rejection or external sync.
+    /// Apply the committed nonce for an account after payload rejection or
+    /// external sync.
+    ///
+    /// This is used when a block is committed that does not contain a CLOB
+    /// match batch (e.g., a `CreateMarket` transaction) but still advances
+    /// an account nonce. Pending orders with stale nonces are dropped.
     pub async fn sync_nonce(&self, account: Address, nonce: u64) -> Result<(), ClobError> {
         let (responder, receiver) = oneshot::channel();
         let mut sender = self.sender.clone();
@@ -133,7 +168,18 @@ impl ClobMailbox {
         receiver.await.unwrap_or(Err(ClobError::ActorStopped))
     }
 
-    /// Drain currently matchable signed orders into one proposed batch.
+    /// Drain currently matchable signed orders into one proposed [`MatchBatch`].
+    ///
+    /// Pending orders are replayed against the current resting book snapshot
+    /// using [`MatchEngine::replay_with_resting`]. Only orders whose nonces
+    /// are contiguous from the last committed nonce are included.
+    ///
+    /// Calling `propose` multiple times without an intervening
+    /// [`sync_accepted`](Self::sync_accepted) returns the same batch because
+    /// the pending queue is not modified until the batch is committed.
+    ///
+    /// Returns an empty [`MatchBatch`] if there are no matchable orders or if
+    /// replay produces no fills.
     pub async fn propose(&self) -> MatchBatch {
         let (responder, receiver) = oneshot::channel();
         let mut sender = self.sender.clone();
@@ -155,6 +201,10 @@ pub struct ClobActor {
 }
 
 impl ClobActor {
+    /// Create a new CLOB actor and its cloneable [`ClobMailbox`] ingress handle.
+    ///
+    /// The actor is not yet running; call [`start`](Self::start) or
+    /// [`start_p2p`](Self::start_p2p) to begin processing messages.
     pub fn new(config: ClobConfig) -> (Self, ClobMailbox) {
         let (sender, receiver) = mpsc::channel(config.mailbox_size);
         (
@@ -170,6 +220,10 @@ impl ClobActor {
         )
     }
 
+    /// Spawn the actor as a background task processing messages from the mailbox.
+    ///
+    /// The actor runs until every [`ClobMailbox`] handle is dropped and the
+    /// internal channel is drained.
     pub fn start<E>(self, context: E) -> Handle<()>
     where
         E: Spawner + Send + 'static,

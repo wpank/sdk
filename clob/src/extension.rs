@@ -5,17 +5,35 @@ use nunchi_chain::{BlockExtension, ConsensusExtension};
 use nunchi_common::{Address, RuntimeContext, StateStore};
 use tracing::warn;
 
-/// Consensus extension that carries proposer CLOB matches outside the normal mempool.
+/// Consensus extension that carries proposer CLOB matches outside the normal
+/// transaction mempool.
+///
+/// The consensus protocol drives three callbacks on this extension in order:
+///
+/// 1. **[`propose`](ConsensusExtension::propose)** -- called on the block
+///    proposer to drain the local actor's pending orders into a [`MatchBatch`].
+/// 2. **[`verify_payload`](ConsensusExtension::verify_payload)** -- called on
+///    every validator (including the proposer) to check that all order
+///    signatures in the proposed batch are valid.
+/// 3. **[`apply_payload`](ConsensusExtension::apply_payload)** -- called on
+///    every validator to deterministically replay the batch against committed
+///    state and verify that the proposed fills match.
+///
+/// After a block is finalized, [`commit_payload`](ConsensusExtension::commit_payload)
+/// synchronizes the local actor with the newly committed order/fill state.
 #[derive(Clone, Debug)]
 pub struct ClobExtension {
     mailbox: ClobMailbox,
 }
 
 impl ClobExtension {
+    /// Wrap a [`ClobMailbox`] as a consensus extension.
     pub const fn new(mailbox: ClobMailbox) -> Self {
         Self { mailbox }
     }
 
+    /// Return a clone of the inner [`ClobMailbox`] for submitting orders or
+    /// syncing state outside the consensus path.
     pub fn mailbox(&self) -> ClobMailbox {
         self.mailbox.clone()
     }

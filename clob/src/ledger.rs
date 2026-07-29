@@ -89,18 +89,30 @@ impl<D: ClobDB> ClobLedger<D> {
         self.db
     }
 
+    /// Return the current nonce for `account`, or `0` if the account has never transacted.
     pub async fn nonce(&self, account: &Address) -> Result<u64, ClobError> {
         self.db.nonce(account).await
     }
 
+    /// Look up market metadata by id. Returns `None` if the market has not been created.
     pub async fn market(&self, id: &MarketId) -> Result<Option<Market>, ClobError> {
         self.db.market(id).await
     }
 
+    /// Return the current monotonic sequence counter for a market.
+    ///
+    /// The sequence is incremented for every order placement and fill within
+    /// the market and is used to establish deterministic ordering during replay.
     pub async fn market_sequence(&self, id: &MarketId) -> Result<u64, ClobError> {
         self.db.market_sequence(id).await
     }
 
+    /// Return metadata for every market registered on this ledger.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClobError::MarketNotFound`] if the market index references an
+    /// id whose metadata is missing from storage.
     pub async fn markets(&self) -> Result<Vec<Market>, ClobError> {
         let ids = self.db.market_index().await?;
         let mut markets = Vec::with_capacity(ids.len());
@@ -110,24 +122,43 @@ impl<D: ClobDB> ClobLedger<D> {
         Ok(markets)
     }
 
+    /// Look up an order by its unique id. Returns `None` if the order has
+    /// never existed or has been fully filled / removed.
     pub async fn order(&self, id: &OrderId) -> Result<Option<Order>, ClobError> {
         self.db.order(id).await
     }
 
+    /// Return all resting orders on one side of a market, sorted by price-time priority.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClobError::MissingOrder`] if the book index references an
+    /// order id whose data is missing from storage.
     pub async fn book(&self, market: &MarketId, side: Side) -> Result<Vec<Order>, ClobError> {
         let ids = self.db.side_book(market, side).await?;
         self.load_orders(ids).await
     }
 
+    /// Return all open orders belonging to `account`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClobError::MissingOrder`] if the account order index references
+    /// an order id whose data is missing from storage.
     pub async fn account_orders(&self, account: &Address) -> Result<Vec<Order>, ClobError> {
         let ids = self.db.account_orders(account).await?;
         self.load_orders(ids).await
     }
 
+    /// Look up a fill by its unique id. Returns `None` if the fill does not
+    /// exist or has been pruned from the rolling window.
     pub async fn fill(&self, id: &FillId) -> Result<Option<Fill>, ClobError> {
         self.db.fill(id).await
     }
 
+    /// Return recent fills for a market, up to [`MAX_FILLS_PER_MARKET`].
+    ///
+    /// Older fills beyond the rolling window are pruned and will not appear.
     pub async fn market_fills(&self, market: &MarketId) -> Result<Vec<Fill>, ClobError> {
         let ids = self.db.market_fills(market).await?;
         let mut fills = Vec::with_capacity(ids.len());
@@ -230,6 +261,41 @@ impl<D: ClobDB> ClobLedger<D> {
     }
 
     /// Verify and record a proposer match batch from signed order intents.
+    ///
+    /// The method performs the following steps:
+    ///
+    /// 1. Verifies every signed order intent in the batch (signature, nonce,
+    ///    and market existence).
+    /// 2. Loads committed resting orders for affected markets.
+    /// 3. Deterministically replays the orders through [`MatchEngine::replay_with_resting`]
+    ///    using the current committed sequences and `context`.
+    /// 4. Compares the replay fills against the proposed fills; returns
+    ///    [`ClobError::MatchBatchMismatch`] if they diverge.
+    /// 5. Persists fills, order updates, sequence advances, and nonce bumps
+    ///    through the [`ClobDB`] write buffer.
+    ///
+    /// # Parameters
+    ///
+    /// * `batch` -- the proposer-supplied [`MatchBatch`] containing signed
+    ///   order intents and the fills claimed to result from replay.
+    /// * `context` -- the [`RuntimeContext`] (block height and timestamp) used
+    ///   for deterministic replay so every validator reaches the same result.
+    ///
+    /// # Errors
+    ///
+    /// * [`ClobError::BadSignature`] -- an order intent has an invalid signature.
+    /// * [`ClobError::NonceMismatch`] -- an order nonce is stale or ahead.
+    /// * [`ClobError::MarketNotFound`] -- a referenced market does not exist.
+    /// * [`ClobError::MatchBatchMismatch`] -- the proposed fills do not match
+    ///   deterministic replay.
+    /// * [`ClobError::FillAlreadyCommitted`] -- a fill has already been recorded.
+    ///
+    /// # Preconditions
+    ///
+    /// The caller must ensure that the batch has already passed
+    /// [`ClobExtension::verify_payload`] before calling this method. The
+    /// resulting writes are buffered in the [`ClobDB`] and are only made
+    /// durable when the consensus layer commits the containing block.
     pub async fn apply_match_batch(
         &mut self,
         batch: &MatchBatch,

@@ -69,6 +69,7 @@ pub enum Side {
 }
 
 impl Side {
+    /// Return the opposite side of the book (`Bid` -> `Ask`, `Ask` -> `Bid`).
     pub fn opposite(self) -> Self {
         match self {
             Self::Bid => Self::Ask,
@@ -76,6 +77,8 @@ impl Side {
         }
     }
 
+    /// Return `true` if a taker order on this side would cross the given maker
+    /// price (i.e., the prices are executable against each other).
     pub fn crosses(self, taker_price: u128, maker_price: u128) -> bool {
         match self {
             Self::Bid => taker_price >= maker_price,
@@ -156,6 +159,8 @@ pub enum OrderStatus {
 }
 
 impl OrderStatus {
+    /// Return `true` if the order can still receive fills (`Open` or
+    /// `PartiallyFilled`).
     pub fn is_open(self) -> bool {
         matches!(self, Self::Open | Self::PartiallyFilled)
     }
