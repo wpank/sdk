@@ -79,6 +79,7 @@ impl VecEventSink {
     }
 
     /// Consume the sink and return the emitted events.
+    #[must_use = "discarding the return value of into_events() loses all emitted events"]
     pub fn into_events(self) -> Vec<Event> {
         self.events
     }
